@@ -30,6 +30,7 @@ Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具
 - **额度监控**：5 小时 / 7 天窗口用量、剩余比例、重置时间、Credits 与重置券到期提醒
 - **CLI Profiles 桥接**：内置 `codex-account` 存档管理（保存 / 切换 / 查额度 / 加密备份之外的明文迁移包导入导出）
 - **省心自动化**：定时 / 自动预热、托盘常驻、切换被占用的 Codex 时提供关闭并恢复会话流程
+- **界面语言**：支持跟随系统、简体中文、English，主窗口、对话框和托盘菜单实时同步
 - **跨平台**：macOS、Windows、Linux 同一套界面，也可通过浏览器访问局域网面板
 
 ## Screenshots
@@ -42,6 +43,10 @@ Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具
 | --- | --- |
 | ![Windows](docs/screenshots/03-windows-light-profiles.png) | ![Linux](docs/screenshots/05-linux-light-profiles.png) |
 
+| 简体中文 (跟随系统) | English |
+| --- | --- |
+| ![简体中文](docs/screenshots/08-chinese-light.png) | ![English](docs/screenshots/09-english-light.png) |
+
 ## Features
 
 - **Multi-account management** — Add, rename, mask, import, export, and manage multiple Codex accounts in one place
@@ -53,6 +58,7 @@ Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具
 - **Blocked-switch recovery** — Detect running Codex sessions and offer a force-close flow before retrying a switch
 - **Conversation recovery** — Optionally continue quota-stopped chats (and running macOS chats interrupted by a restart) after switching
 - **Dual login mode** — ChatGPT OAuth or import existing `auth.json` files
+- **Interface language** — Follow system, 简体中文, or English; switches the main window, dialogs, and tray menu together
 - **Browser dashboard** — Serve the same UI and backend actions over HTTP for LAN / Tailscale / tunnel use
 
 ## Installation

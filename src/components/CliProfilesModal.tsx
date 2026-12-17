@@ -6,6 +6,7 @@ import type {
   CliUsageWindow,
 } from "../types";
 import { invokeBackend, isTauriRuntime } from "../lib/platform";
+import { tNow, useT } from "../lib/i18n";
 
 interface CliProfilesModalProps {
   onClose: () => void;
@@ -18,18 +19,18 @@ const USAGE_TIMEOUT_SECS = 25;
 function sourceLabel(source: string): string {
   switch (source) {
     case "env":
-      return "env override";
+      return tNow("env override");
     case "path":
       return "PATH";
     case "bundled":
-      return "bundled";
+      return tNow("bundled");
     default:
       return source;
   }
 }
 
 function formatReset(resetsAt: number | null): string {
-  if (resetsAt === null || !Number.isFinite(resetsAt)) return "未知";
+  if (resetsAt === null || !Number.isFinite(resetsAt)) return tNow("Unknown");
   try {
     return new Date(resetsAt * 1000).toLocaleString(undefined, {
       month: "2-digit",
@@ -38,15 +39,17 @@ function formatReset(resetsAt: number | null): string {
       minute: "2-digit",
     });
   } catch {
-    return "未知";
+    return tNow("Unknown");
   }
 }
 
 function windowLabel(window: CliUsageWindow): string {
-  if (window.window_minutes === 300) return "5 小时";
-  if (window.window_minutes === 10080) return "7 天";
-  if (window.window_minutes !== null) return `${window.window_minutes} 分钟`;
-  return window.kind === "primary" ? "主窗口" : "第二窗口";
+  if (window.window_minutes === 300) return tNow("5h");
+  if (window.window_minutes === 10080) return tNow("7d");
+  if (window.window_minutes !== null) {
+    return tNow("{n} minutes").replace("{n}", String(window.window_minutes));
+  }
+  return window.kind === "primary" ? tNow("Primary window") : tNow("Secondary window");
 }
 
 function remainingTone(remaining: number | null): string {
@@ -57,7 +60,7 @@ function remainingTone(remaining: number | null): string {
 }
 
 function formatPercent(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "未知";
+  if (value === null || !Number.isFinite(value)) return tNow("Unknown");
   return `${Math.round(value * 10) / 10}%`;
 }
 
@@ -65,13 +68,13 @@ async function pickExportPath(defaultName: string): Promise<string | null> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const selected = await save({
-      title: "Export codex-account profiles",
+      title: tNow("Export codex-account profiles"),
       defaultPath: defaultName,
-      filters: [{ name: "Codex Account Export", extensions: ["json"] }],
+      filters: [{ name: tNow("Codex Account Export"), extensions: ["json"] }],
     });
     return typeof selected === "string" ? selected : null;
   }
-  return window.prompt("导出文件路径（必须在 CODEX_HOME 之外）", defaultName);
+  return window.prompt(tNow("Export file path (must be outside CODEX_HOME)"), defaultName);
 }
 
 async function pickImportPath(): Promise<string | null> {
@@ -79,12 +82,12 @@ async function pickImportPath(): Promise<string | null> {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
-      title: "Import codex-account profiles",
-      filters: [{ name: "Codex Account Export", extensions: ["json"] }],
+      title: tNow("Import codex-account profiles"),
+      filters: [{ name: tNow("Codex Account Export"), extensions: ["json"] }],
     });
     return typeof selected === "string" ? selected : null;
   }
-  return window.prompt("要导入的文件路径");
+  return window.prompt(tNow("File path to import"));
 }
 
 function errorMessage(err: unknown): string {
@@ -94,6 +97,7 @@ function errorMessage(err: unknown): string {
 }
 
 export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalProps) {
+  const t = useT();
   const [status, setStatus] = useState<CliBridgeStatus | null>(null);
   const [profiles, setProfiles] = useState<CliProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,7 +152,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         if (!active) return;
         setStatus(bridge);
         if (!bridge.available) {
-          setError(bridge.error ?? "codex-account CLI 不可用。");
+          setError(bridge.error ?? t("codex-account CLI is unavailable."));
           return;
         }
         await loadLocal();
@@ -166,7 +170,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
     return () => {
       active = false;
     };
-  }, [loadLocal, loadUsage]);
+  }, [loadLocal, loadUsage, t]);
 
   const runAction = useCallback(
     async (key: string, action: () => Promise<void>) => {
@@ -187,7 +191,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
   const handleSave = () => {
     const name = newName.trim();
     if (!name) {
-      setError("请填写账号名称。");
+      setError(t("Please enter an account name."));
       return;
     }
     void runAction("save", async () => {
@@ -195,7 +199,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         name,
         replace: saveReplace,
       });
-      setNotice(message || `已保存 ${name}`);
+      setNotice(message || t("Saved {name}").replace("{name}", name));
       setNewName("");
       setSaveReplace(false);
       await loadLocal();
@@ -206,7 +210,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
   const handleUse = (name: string) => {
     void runAction(`use:${name}`, async () => {
       const message = await invokeBackend<string>("cli_profiles_use", { name });
-      setNotice(message || `已切换到 ${name}`);
+      setNotice(message || t("Switched to {name}").replace("{name}", name));
       setDeleteConfirm(null);
       await loadLocal();
       // The CLI replaced ~/.codex/auth.json; let the main window refresh its own accounts.
@@ -222,7 +226,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
     }
     void runAction(`remove:${name}`, async () => {
       const message = await invokeBackend<string>("cli_profiles_remove", { name });
-      setNotice(message || `已删除本地存档 ${name}`);
+      setNotice(message || t("Removed local profile {name}").replace("{name}", name));
       setDeleteConfirm(null);
       await loadLocal();
       loadUsage().catch((err) => setError(errorMessage(err)));
@@ -242,7 +246,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         path: target,
         replace: exportReplace,
       });
-      setNotice(message || "导出完成");
+      setNotice(message || t("Export complete"));
       setExportReplace(false);
       setShowExport(false);
     });
@@ -262,7 +266,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         name: importName.trim() || null,
         replace: importReplace,
       });
-      setNotice(message || "导入完成");
+      setNotice(message || t("Import complete"));
       setImportPath("");
       setImportName("");
       setImportReplace(false);
@@ -290,17 +294,17 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               id="cli-profiles-title"
               className="text-lg font-semibold text-gray-900 dark:text-gray-100"
             >
-              CLI Profiles
+              {t("CLI Profiles")}
             </h2>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              codex-account-switcher 存档桥接：保存、切换、查额度、导入导出
+              {t("codex-account-switcher profile bridge: save, switch, check quota, import and export")}
             </p>
           </div>
           <button
             onClick={onClose}
             className="rounded-lg bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
           >
-            Close
+            {t("Close")}
           </button>
         </div>
 
@@ -321,12 +325,12 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                     {status.cli_path}
                   </span>
                   <span className="truncate" title={status.codex_home}>
-                    CODEX_HOME: {status.codex_home || "未知"}
+                    CODEX_HOME: {status.codex_home || t("Unknown")}
                   </span>
                 </div>
               ) : (
                 <span className="text-red-600 dark:text-red-300">
-                  CLI 不可用
+                  {t("CLI unavailable")}
                 </span>
               )}
             </div>
@@ -334,9 +338,9 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
 
           {status && !status.store_ok && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
-              当前 <code>cli_auth_credentials_store = "{status.store_mode}"</code>，codex-account 只支持
-              <code> file</code> 存储。请在 <code>{status.codex_home}/config.toml</code> 中设置{" "}
-              <code>cli_auth_credentials_store = "file"</code> 后重新登录。
+              {t("Current cli_auth_credentials_store = \"{mode}\", but codex-account only supports file storage. Set cli_auth_credentials_store = \"file\" in {path} and sign in again.")
+                .replace("{mode}", status.store_mode ?? "")
+                .replace("{path}", `${status.codex_home}/config.toml`)}
             </div>
           )}
 
@@ -359,13 +363,13 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               {/* Save current login */}
               <div className="rounded-xl border border-gray-200 p-3 dark:border-gray-800">
                 <div className="text-xs font-medium text-gray-700 dark:text-gray-200">
-                  保存当前 Codex 登录为存档
+                  {t("Save current Codex login as a profile")}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <input
                     value={newName}
                     onChange={(event) => setNewName(event.target.value)}
-                    placeholder="存档名称，如 work"
+                    placeholder={t("Profile name, e.g. work")}
                     spellCheck={false}
                     className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-gray-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                   />
@@ -375,14 +379,14 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                       checked={saveReplace}
                       onChange={(event) => setSaveReplace(event.target.checked)}
                     />
-                    Replace
+                    {t("Replace")}
                   </label>
                   <button
                     onClick={handleSave}
                     disabled={busy !== null || !newName.trim()}
                     className="h-9 rounded-lg bg-gray-900 px-3 text-sm font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-50 dark:bg-black dark:hover:bg-neutral-900"
                   >
-                    {busy === "save" ? "Saving..." : "Save Current Login"}
+                    {busy === "save" ? t("Saving...") : t("Save Current Login")}
                   </button>
                 </div>
               </div>
@@ -397,31 +401,32 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                   disabled={busy !== null || usageLoading}
                   className="h-9 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                 >
-                  {usageLoading ? "查询额度中..." : "Refresh Quota"}
+                  {usageLoading ? t("Checking quota...") : t("Refresh Quota")}
                 </button>
                 <button
                   onClick={() => setShowExport((prev) => !prev)}
                   disabled={busy !== null}
                   className="h-9 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                 >
-                  Export ▾
+                  {t("Export")} ▾
                 </button>
                 <button
                   onClick={() => setShowImport((prev) => !prev)}
                   disabled={busy !== null}
                   className="h-9 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
                 >
-                  Import ▾
+                  {t("Import")} ▾
                 </button>
                 <span className="ml-auto text-xs text-gray-500 dark:text-gray-400">
-                  {profiles.length} 个存档{activeCount > 0 ? " · 1 个当前生效" : ""}
+                  {t("{count} profiles").replace("{count}", String(profiles.length))}
+                  {activeCount > 0 ? ` · ${t("1 active")}` : ""}
                 </span>
               </div>
 
               {showExport && (
                 <div className="rounded-xl border border-gray-200 p-3 text-xs dark:border-gray-800">
                   <div className="mb-2 font-medium text-gray-700 dark:text-gray-200">
-                    导出为明文 JSON（保存到 CODEX_HOME 之外）
+                    {t("Export as plaintext JSON (saved outside CODEX_HOME)")}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -429,14 +434,14 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                       disabled={busy !== null}
                       className="h-8 rounded-lg bg-gray-900 px-3 font-medium text-white hover:bg-gray-800 disabled:opacity-50 dark:bg-black"
                     >
-                      {busy === "export:all" ? "Exporting..." : "All Profiles"}
+                      {busy === "export:all" ? t("Exporting...") : t("All Profiles")}
                     </button>
                     <button
                       onClick={() => handleExport(false)}
                       disabled={busy !== null}
                       className="h-8 rounded-lg bg-gray-100 px-3 font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200"
                     >
-                      {busy === "export:current" ? "Exporting..." : "Current Login"}
+                      {busy === "export:current" ? t("Exporting...") : t("Current Login")}
                     </button>
                     {profiles.map((profile) => (
                       <button
@@ -454,7 +459,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                         checked={exportReplace}
                         onChange={(event) => setExportReplace(event.target.checked)}
                       />
-                      允许覆盖已有文件
+                      {t("Allow overwriting existing files")}
                     </label>
                   </div>
                 </div>
@@ -463,20 +468,20 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               {showImport && (
                 <div className="space-y-2 rounded-xl border border-gray-200 p-3 text-xs dark:border-gray-800">
                   <div className="font-medium text-gray-700 dark:text-gray-200">
-                    导入存档（不改变当前登录）
+                    {t("Import profiles (does not change the current login)")}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       value={importPath}
                       onChange={(event) => setImportPath(event.target.value)}
-                      placeholder="导出文件或 auth.json 的路径（留空则弹窗选择）"
+                      placeholder={t("Path to exported file or auth.json (leave blank to pick in a dialog)")}
                       spellCheck={false}
                       className="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-gray-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                     />
                     <input
                       value={importName}
                       onChange={(event) => setImportName(event.target.value)}
-                      placeholder="改名（可选）"
+                      placeholder={t("Rename (optional)")}
                       spellCheck={false}
                       className="h-9 w-36 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none focus:border-gray-400 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                     />
@@ -486,14 +491,14 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                         checked={importReplace}
                         onChange={(event) => setImportReplace(event.target.checked)}
                       />
-                      允许替换同名存档
+                      {t("Allow replacing profiles with the same name")}
                     </label>
                     <button
                       onClick={handleImport}
                       disabled={busy !== null}
                       className="h-9 rounded-lg bg-gray-900 px-3 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-50 dark:bg-black"
                     >
-                      {busy === "import" ? "Importing..." : "Import"}
+                      {busy === "import" ? t("Importing...") : t("Import")}
                     </button>
                   </div>
                 </div>
@@ -502,11 +507,11 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               {/* Profile list */}
               {loading && profiles.length === 0 ? (
                 <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                  Loading profiles...
+                  {t("Loading profiles...")}
                 </p>
               ) : profiles.length === 0 ? (
                 <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                  还没有 codex-account 存档。先登录 Codex，再在上方保存为存档；或使用 Import 导入。
+                  {t("No codex-account profiles yet. Sign in to Codex, then save one above, or use Import.")}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -527,7 +532,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                             </span>
                             {profile.active && (
                               <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                                当前
+                                {t("Active")}
                               </span>
                             )}
                             <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-gray-800 dark:text-gray-300">
@@ -548,10 +553,10 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                             className="h-8 rounded-lg bg-gray-900 px-3 text-xs font-medium text-white transition-colors hover:bg-gray-800 disabled:opacity-50 dark:bg-black dark:hover:bg-neutral-900"
                           >
                             {busy === `use:${profile.name}`
-                              ? "Switching..."
+                              ? t("Switching...")
                               : profile.active
-                                ? "In Use"
-                                : "Use"}
+                                ? t("In Use")
+                                : t("Use")}
                           </button>
                           <button
                             onClick={() => handleRemove(profile.name)}
@@ -563,10 +568,10 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                             }`}
                           >
                             {busy === `remove:${profile.name}`
-                              ? "Removing..."
+                              ? t("Removing...")
                               : deleteConfirm === profile.name
-                                ? "Confirm delete"
-                                : "Delete"}
+                                ? t("Confirm delete")
+                                : t("Delete")}
                           </button>
                         </div>
                       </div>
@@ -581,24 +586,20 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
 
           {status && !status.available && (
             <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-xs leading-relaxed text-gray-600 dark:border-gray-800 dark:bg-gray-950/40 dark:text-gray-300">
-              <p className="font-medium text-gray-800 dark:text-gray-100">如何启用 CLI 桥接</p>
+              <p className="font-medium text-gray-800 dark:text-gray-100">{t("How to enable the CLI bridge")}</p>
               <ol className="mt-1 list-decimal space-y-1 pl-4">
                 <li>
-                  安装 Python 3.11+（应用会内置运行 codex-account-switcher 0.3.0 脚本，无需单独安装 CLI）。
+                  {t("Install Python 3.11+ (the app bundles the codex-account-switcher 0.3.0 script, so no separate CLI install is needed).")}
                 </li>
                 <li>
-                  或者执行{" "}
+                  {t("Or run")}{" "}
                   <code className="rounded bg-gray-200 px-1 py-0.5 dark:bg-gray-800">
                     pipx install 'git+https://github.com/shx2005/codex-account-switcher.git@v0.3.0'
                   </code>
-                  ，让 <code>codex-account</code> 出现在 PATH 中。
+                  {t(" so that codex-account is available on PATH.")}
                 </li>
                 <li>
-                  也可以用环境变量{" "}
-                  <code className="rounded bg-gray-200 px-1 py-0.5 dark:bg-gray-800">
-                    CODEX_LOCKER_ACCOUNT_CLI
-                  </code>{" "}
-                  指向自定义的 codex-account 可执行文件。
+                  {t("You can also point the CODEX_LOCKER_ACCOUNT_CLI environment variable at a custom codex-account executable.")}
                 </li>
               </ol>
             </div>
@@ -606,7 +607,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         </div>
 
         <div className="border-t border-gray-100 px-5 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-gray-800 dark:text-gray-400">
-          切换前请先退出 Codex CLI 和 Codex/ChatGPT 桌面端（运行中会被拒绝）。导出文件是明文登录凭据，只传到自己的可信设备，导入后删除。
+          {t("Quit Codex CLI and the Codex/ChatGPT desktop app before switching (switching is refused while they run). Exported files contain plaintext credentials; only transfer them to your own trusted devices and delete them after importing.")}
         </div>
       </div>
     </div>
@@ -620,18 +621,19 @@ function ProfileUsage({
   profile: CliProfile;
   usageLoading: boolean;
 }) {
+  const t = useT();
   const usage = profile.usage;
   if (!usage) {
     return (
       <div className="mt-3 text-xs text-gray-400 dark:text-gray-500">
-        {usageLoading ? "查询额度中..." : "额度未查询，点击 Refresh Quota 获取"}
+        {usageLoading ? t("Checking quota...") : t("Quota not checked. Click Refresh Quota to fetch.")}
       </div>
     );
   }
   if (usage.error) {
     return (
       <div className="mt-3 text-xs text-amber-700 dark:text-amber-300">
-        额度：{usage.error}
+        {t("Quota: {error}").replace("{error}", usage.error)}
       </div>
     );
   }
@@ -639,7 +641,7 @@ function ProfileUsage({
   if (buckets.length === 0) {
     return (
       <div className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-        额度：服务未返回可用窗口
+        {t("Quota: the service returned no available windows")}
       </div>
     );
   }
@@ -653,21 +655,26 @@ function ProfileUsage({
 }
 
 function BucketUsage({ bucket }: { bucket: CliUsageBucket }) {
+  const t = useT();
   const credits = bucket.credits;
   const creditLabel =
     credits && (credits.unlimited === true || credits.balance !== null)
       ? credits.unlimited === true
-        ? "不限量"
-        : String(credits.balance ?? "未知")
+        ? t("Unlimited")
+        : String(credits.balance ?? t("Unknown"))
       : null;
 
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span>
-          {bucket.id} · 套餐 {bucket.plan}
+          {t("{id} · Plan {plan}")
+            .replace("{id}", bucket.id)
+            .replace("{plan}", bucket.plan)}
         </span>
-        {creditLabel !== null && <span>Credits：{creditLabel}</span>}
+        {creditLabel !== null && (
+          <span>{t("Credits: {label}").replace("{label}", creditLabel)}</span>
+        )}
       </div>
       <div className="space-y-1.5">
         {bucket.windows.map((window) => {
@@ -683,7 +690,7 @@ function BucketUsage({ bucket }: { bucket: CliUsageBucket }) {
                 key={window.kind}
                 className="text-xs text-gray-400 dark:text-gray-500"
               >
-                {label}：服务未提供
+                {t("{label}: not provided by the service").replace("{label}", label)}
               </div>
             );
           }
@@ -699,10 +706,10 @@ function BucketUsage({ bucket }: { bucket: CliUsageBucket }) {
                 />
               </div>
               <span className="w-20 shrink-0 text-right tabular-nums text-gray-700 dark:text-gray-200">
-                剩余 {formatPercent(remaining)}
+                {t("{percent} left").replace("{percent}", formatPercent(remaining))}
               </span>
               <span className="w-28 shrink-0 text-right text-gray-500 dark:text-gray-400">
-                重置 {formatReset(window.resets_at)}
+                {t("Resets {time}").replace("{time}", formatReset(window.resets_at))}
               </span>
             </div>
           );

@@ -1,4 +1,5 @@
 import type { ImportAccountsSummary } from "../types";
+import { tNow } from "./i18n";
 
 export type FileSource = string | File;
 
@@ -26,7 +27,7 @@ export async function invokeBackend<T>(
     const message =
       typeof payload?.error === "string"
         ? payload.error
-        : `Request failed with status ${response.status}`;
+        : tNow("Request failed with status {status}").replace("{status}", String(response.status));
     throw new Error(message);
   }
 
@@ -49,7 +50,7 @@ export async function pickAuthJsonFile(): Promise<FileSource | null> {
     const selected = await open({
       multiple: false,
       filters: [{ name: "JSON", extensions: ["json"] }],
-      title: "Select auth.json file",
+      title: tNow("Select auth.json file"),
     });
 
     if (!selected || Array.isArray(selected)) return null;
@@ -63,9 +64,9 @@ export async function exportFullBackupFile(): Promise<boolean> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const selected = await save({
-      title: "Export Full Encrypted Account Config",
+      title: tNow("Export Full Encrypted Account Config"),
       defaultPath: "codex-locker-full.cswf",
-      filters: [{ name: "Codex Locker Full Backup", extensions: ["cswf"] }],
+      filters: [{ name: tNow("Codex Locker Full Backup"), extensions: ["cswf"] }],
     });
 
     if (!selected) return false;
@@ -87,8 +88,8 @@ export async function importFullBackupFile(): Promise<ImportAccountsSummary | nu
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
-      title: "Import Full Encrypted Account Config",
-      filters: [{ name: "Codex Locker Full Backup", extensions: ["cswf"] }],
+      title: tNow("Import Full Encrypted Account Config"),
+      filters: [{ name: tNow("Codex Locker Full Backup"), extensions: ["cswf"] }],
     });
 
     if (!selected || Array.isArray(selected)) return null;
@@ -107,7 +108,7 @@ export async function importFullBackupFile(): Promise<ImportAccountsSummary | nu
 }
 
 export function describeFileSource(source: FileSource | null): string {
-  if (!source) return "No file selected";
+  if (!source) return tNow("No file selected");
   return typeof source === "string" ? source : source.name;
 }
 
