@@ -468,6 +468,10 @@ pub fn cli_profiles_use(name: String) -> Result<String, String> {
     let args: Vec<String> = vec!["use".into(), name];
     let out = run_cli(&args, Duration::from_secs(90))?;
     if out.success {
+        // The CLI just replaced ~/.codex/auth.json. Keep this app's own account
+        // store in sync so the main window and tray show the right active
+        // account instead of the previous one.
+        let _ = super::account::reconcile_active_account_with_live_auth();
         Ok(out.stdout.trim().to_string())
     } else {
         Err(cli_error(&out))

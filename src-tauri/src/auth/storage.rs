@@ -82,6 +82,12 @@ pub fn get_config_dir() -> Result<PathBuf> {
         if std::fs::rename(&legacy, &current).is_ok() {
             return Ok(current);
         }
+        // Another process or thread may have completed the migration first.
+        if current.exists() || !legacy.exists() {
+            return Ok(current);
+        }
+        // Rename failed for another reason (e.g. permissions): keep using the
+        // legacy folder rather than starting from an empty configuration.
         return Ok(legacy);
     }
     Ok(current)

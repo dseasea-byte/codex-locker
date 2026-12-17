@@ -9,6 +9,8 @@ import { invokeBackend, isTauriRuntime } from "../lib/platform";
 
 interface CliProfilesModalProps {
   onClose: () => void;
+  /** Called after a CLI switch rewrites ~/.codex/auth.json. */
+  onAuthChanged?: () => void;
 }
 
 const USAGE_TIMEOUT_SECS = 25;
@@ -91,7 +93,7 @@ function errorMessage(err: unknown): string {
   return String(err);
 }
 
-export function CliProfilesModal({ onClose }: CliProfilesModalProps) {
+export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalProps) {
   const [status, setStatus] = useState<CliBridgeStatus | null>(null);
   const [profiles, setProfiles] = useState<CliProfile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -207,6 +209,8 @@ export function CliProfilesModal({ onClose }: CliProfilesModalProps) {
       setNotice(message || `已切换到 ${name}`);
       setDeleteConfirm(null);
       await loadLocal();
+      // The CLI replaced ~/.codex/auth.json; let the main window refresh its own accounts.
+      onAuthChanged?.();
       loadUsage().catch((err) => setError(errorMessage(err)));
     });
   };

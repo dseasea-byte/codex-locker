@@ -69,6 +69,10 @@ struct SlimAccountPayload {
 /// List all accounts with their info
 #[tauri::command]
 pub async fn list_accounts() -> Result<Vec<AccountInfo>, String> {
+    // The live auth.json can be replaced outside this app (CLI Profiles panel,
+    // official `codex login`). Reconcile the active marker before listing so
+    // the UI never highlights an account that is no longer signed in.
+    let _ = reconcile_active_account_with_live_auth();
     let store = load_accounts().map_err(|e| e.to_string())?;
     let active_id = store.active_account_id.as_deref();
 
@@ -167,6 +171,51 @@ fn live_auth_matches_account(account: &StoredAccount, live: &AuthDotJson) -> boo
             }
         }
     }
+}
+
+/// Align the native account store with the live `auth.json`.
+///
+/// The CLI Profiles panel switches `~/.codex/auth.json` through `codex-account`,
+/// which knows nothing about this app's own account store. Without this, the
+/// main window would keep highlighting the previous account (and point tray
+/// usage at it) after a CLI switch. Marks the native account matching the live
+/// login as active, or clears the marker when the live login belongs to none
+/// of the saved accounts. Returns whether the store changed.
+pub fn reconcile_active_account_with_live_auth() -> Result<bool, String> {
+    let mut store = load_accounts().map_err(|e| e.to_string())?;
+    let Some(auth) = read_current_auth().map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+
+    let matched_id = store
+        .accounts
+        .iter()
+        .find(|account| live_auth_matches_account(account, &auth))
+        .map(|account| account.id.clone());
+
+    let mut changed = false;
+    match matched_id {
+        Some(id) => {
+            if store.active_account_id.as_deref() != Some(id.as_str()) {
+                store.active_account_id = Some(id);
+                changed = true;
+            }
+            if sync_active_account_tokens(&mut store, &auth) {
+                changed = true;
+            }
+        }
+        None => {
+            if store.active_account_id.is_some() {
+                store.active_account_id = None;
+                changed = true;
+            }
+        }
+    }
+
+    if changed {
+        save_accounts(&store).map_err(|e| e.to_string())?;
+    }
+    Ok(changed)
 }
 
 pub async fn switch_account_by_id(account_id: &str) -> Result<(), String> {
@@ -954,5 +1003,40 @@ mod active_account_repair_tests {
 
         let live = read_current_auth().unwrap().unwrap();
         assert_eq!(live.openai_api_key.as_deref(), Some("sk-current"));
+    }
+
+    #[test]
+    fn reconcile_follows_live_auth_after_external_switch() {
+        let _home = crate::auth::test_support::TestHome::new();
+        let first = StoredAccount::new_api_key("First".into(), "sk-first".into());
+        let second = StoredAccount::new_api_key("Second".into(), "sk-second".into());
+        save_accounts(&AccountsStore {
+            active_account_id: Some(first.id.clone()),
+            accounts: vec![first.clone(), second.clone()],
+            ..Default::default()
+        })
+        .unwrap();
+
+        let auth_path = get_codex_auth_file().unwrap();
+        std::fs::create_dir_all(auth_path.parent().unwrap()).unwrap();
+
+        // Simulates `codex-account use` replacing auth.json behind our back.
+        std::fs::write(&auth_path, r#"{"OPENAI_API_KEY":"sk-second"}"#).unwrap();
+        assert!(super::reconcile_active_account_with_live_auth().unwrap());
+        let store = load_accounts().unwrap();
+        assert_eq!(store.active_account_id.as_deref(), Some(second.id.as_str()));
+
+        // A second run is a no-op once the store is aligned.
+        assert!(!super::reconcile_active_account_with_live_auth().unwrap());
+
+        // A live login that matches no saved account clears the marker.
+        std::fs::write(&auth_path, r#"{"OPENAI_API_KEY":"sk-unknown"}"#).unwrap();
+        assert!(super::reconcile_active_account_with_live_auth().unwrap());
+        let store = load_accounts().unwrap();
+        assert_eq!(store.active_account_id, None);
+
+        // Without a live auth file the store is left untouched.
+        std::fs::remove_file(&auth_path).unwrap();
+        assert!(!super::reconcile_active_account_with_live_auth().unwrap());
     }
 }

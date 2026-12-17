@@ -2158,7 +2158,12 @@ function App() {
       )}
 
       {isCliProfilesOpen && (
-        <CliProfilesModal onClose={() => setIsCliProfilesOpen(false)} />
+        <CliProfilesModal
+          onClose={() => setIsCliProfilesOpen(false)}
+          onAuthChanged={() => {
+            void loadAccounts(true).then((list) => refreshUsage(list)).catch(() => {});
+          }}
+        />
       )}
 
       {forceCloseConfirmOpen && (
