@@ -1,6 +1,6 @@
 [package]
 name = "codex-locker"
-version = "1.0.0"
+version = "1.0.1"
 description = "Codex Locker (号柜) — one locker per Codex account"
 authors = ["lampese", "Codex Locker contributors"]
 edition = "2021"
@@ -39,6 +39,7 @@ url = "2"
 flate2 = "1"
 chacha20poly1305 = "0.10"
 pbkdf2 = "0.12"
+include_dir = "0.7"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 plist = "1"

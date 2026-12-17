@@ -1,8 +1,8 @@
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Context;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use include_dir::{include_dir, Dir};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -140,15 +140,12 @@ pub fn run_lan_server(host: &str, port: u16) -> anyhow::Result<()> {
     let server = Server::http(&address)
         .map_err(|err| anyhow::anyhow!("Failed to bind HTTP server on {address}: {err}"))?;
     let runtime = Runtime::new().context("Failed to start async runtime")?;
-    let dist_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("dist");
 
     println!("Codex Locker web server listening on http://{address}");
-    println!("Serving static files from {}", dist_dir.display());
+    println!("Serving embedded frontend assets");
 
     for request in server.incoming_requests() {
-        if let Err(error) = handle_request(request, &runtime, &dist_dir) {
+        if let Err(error) = handle_request(request, &runtime) {
             eprintln!("[web] request failed: {error:#}");
         }
     }
@@ -156,7 +153,7 @@ pub fn run_lan_server(host: &str, port: u16) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn handle_request(mut request: Request, runtime: &Runtime, dist_dir: &Path) -> anyhow::Result<()> {
+fn handle_request(mut request: Request, runtime: &Runtime) -> anyhow::Result<()> {
     let method = request.method().clone();
     let url = request.url().to_string();
 
@@ -177,7 +174,7 @@ fn handle_request(mut request: Request, runtime: &Runtime, dist_dir: &Path) -> a
     }
 
     if method == Method::Get {
-        serve_static(request, dist_dir, &url)?;
+        serve_static(request, &url)?;
         return Ok(());
     }
 
@@ -330,16 +327,20 @@ where
     serde_json::to_value(value).map_err(|error| format!("Failed to serialize response: {error}"))
 }
 
-fn serve_static(request: Request, dist_dir: &Path, url: &str) -> anyhow::Result<()> {
+/// Frontend build output (`pnpm build` -> `../dist`) embedded at compile time so the
+/// shipped `codex-locker-web` binary works on machines that do not have the source tree.
+static EMBEDDED_DIST: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/../dist");
+
+fn serve_static(request: Request, url: &str) -> anyhow::Result<()> {
     let requested = if url == "/" {
         PathBuf::from("index.html")
     } else {
         sanitize_path(url)?
     };
-    let candidate = dist_dir.join(&requested);
+    let key = requested.to_string_lossy().replace('\\', "/");
 
-    if candidate.is_file() {
-        return serve_file(request, candidate);
+    if let Some(file) = EMBEDDED_DIST.get_file(&key) {
+        return serve_embedded_file(request, &key, file.contents());
     }
 
     if requested.extension().is_some() {
@@ -352,7 +353,15 @@ fn serve_static(request: Request, dist_dir: &Path, url: &str) -> anyhow::Result<
         return Ok(());
     }
 
-    serve_file(request, dist_dir.join("index.html"))
+    match EMBEDDED_DIST.get_file("index.html") {
+        Some(index) => serve_embedded_file(request, "index.html", index.contents()),
+        None => respond_text(
+            request,
+            StatusCode(404),
+            "Not Found",
+            "text/plain; charset=utf-8",
+        ),
+    }
 }
 
 fn sanitize_path(url: &str) -> anyhow::Result<PathBuf> {
@@ -370,10 +379,9 @@ fn sanitize_path(url: &str) -> anyhow::Result<PathBuf> {
     Ok(candidate.to_path_buf())
 }
 
-fn serve_file(request: Request, path: PathBuf) -> anyhow::Result<()> {
-    let data = fs::read(&path).with_context(|| format!("Failed to read {}", path.display()))?;
-    let mime = mime_type_for_path(&path);
-    let response = Response::from_data(data)
+fn serve_embedded_file(request: Request, key: &str, data: &[u8]) -> anyhow::Result<()> {
+    let mime = mime_type_for_path(Path::new(key));
+    let response = Response::from_data(data.to_vec())
         .with_header(header("Content-Type", mime)?)
         .with_header(header("Cache-Control", "no-cache")?);
     request.respond(response)?;
@@ -426,5 +434,18 @@ fn mime_type_for_path(path: &Path) -> &'static str {
         "txt" => "text/plain; charset=utf-8",
         "webp" => "image/webp",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_frontend_contains_index_html() {
+        let index = EMBEDDED_DIST
+            .get_file("index.html")
+            .expect("dist/index.html should be embedded in the web binary");
+        assert!(!index.contents().is_empty());
     }
 }
