@@ -93,7 +93,7 @@ async fn exchange_code_for_tokens(
     pkce: &PkceCodes,
     code: &str,
 ) -> Result<TokenResponse> {
-    let client = reqwest::Client::new();
+    let client = crate::net::client();
 
     let body = format!(
         "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&code_verifier={}",
@@ -147,25 +147,9 @@ pub async fn start_oauth_login(
     println!("[OAuth] Starting login for account: {account_name}");
     println!("[OAuth] PKCE challenge: {}", &pkce.code_challenge[..20]);
 
-    // Try official default port first; fall back to a random free port if it is busy.
-    let server = match Server::http(format!("127.0.0.1:{DEFAULT_PORT}")) {
-        Ok(server) => server,
-        Err(default_err) => {
-            println!(
-                "[OAuth] Default callback port {DEFAULT_PORT} unavailable ({default_err}), using a random local port"
-            );
-            Server::http("127.0.0.1:0").map_err(|fallback_err| {
-                anyhow::anyhow!(
-                    "Failed to start OAuth server: default port {DEFAULT_PORT} error: {default_err}; fallback error: {fallback_err}"
-                )
-            })?
-        }
-    };
-
-    let actual_port = match server.server_addr().to_ip() {
-        Some(addr) => addr.port(),
-        None => anyhow::bail!("Failed to determine server port"),
-    };
+    // Prefer the official port on IPv4 loopback, fall back to a random free port.
+    // Also listen on the IPv6 loopback: Windows resolves "localhost" to ::1 first.
+    let (servers, actual_port) = bind_callback_servers(DEFAULT_PORT)?;
 
     let redirect_uri = format!("http://localhost:{actual_port}/auth/callback");
     let auth_url = build_authorize_url(DEFAULT_ISSUER, CLIENT_ID, &redirect_uri, &pkce, &state);
@@ -184,7 +168,6 @@ pub async fn start_oauth_login(
     let cancelled = Arc::new(AtomicBool::new(false));
 
     // Spawn the server in a background thread
-    let server = Arc::new(server);
     let pkce_clone = pkce.clone();
     let state_clone = state.clone();
     let cancelled_clone = cancelled.clone();
@@ -192,7 +175,7 @@ pub async fn start_oauth_login(
     thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let result = runtime.block_on(run_oauth_server(
-            server,
+            servers,
             pkce_clone,
             state_clone,
             redirect_uri,
@@ -205,15 +188,83 @@ pub async fn start_oauth_login(
     Ok((login_info, rx, cancelled))
 }
 
+/// Bind the local OAuth callback listener(s).
+///
+/// The redirect URI is `http://localhost:<port>/auth/callback`. On Windows (and
+/// some browsers elsewhere) `localhost` resolves to `::1` before `127.0.0.1`,
+/// so the IPv6 loopback is bound on the same port whenever the OS allows it.
+fn bind_callback_servers(preferred_port: u16) -> Result<(Vec<Arc<Server>>, u16)> {
+    let (primary, fallback_reason) = match Server::http(("127.0.0.1", preferred_port)) {
+        Ok(server) => (server, None),
+        Err(default_err) => {
+            let server = Server::http(("127.0.0.1", 0)).map_err(|fallback_err| {
+                anyhow::anyhow!(
+                    "Failed to start OAuth server: default port {preferred_port} error: {default_err}; fallback error: {fallback_err}"
+                )
+            })?;
+            (server, Some(default_err))
+        }
+    };
+    let port = match primary.server_addr().to_ip() {
+        Some(addr) => addr.port(),
+        None => anyhow::bail!("Failed to determine OAuth server port"),
+    };
+    if let Some(err) = fallback_reason {
+        println!(
+            "[OAuth] Default callback port {preferred_port} unavailable ({err}), using a random local port {port}"
+        );
+    }
+
+    let mut servers = vec![Arc::new(primary)];
+    match Server::http(("::1", port)) {
+        Ok(server) => {
+            println!("[OAuth] Also listening on [::1]:{port}");
+            servers.push(Arc::new(server));
+        }
+        Err(err) => {
+            println!("[OAuth] IPv6 loopback listener unavailable on port {port}: {err}");
+        }
+    }
+    Ok((servers, port))
+}
+
+/// Stops the callback listeners and lets their accept threads exit.
+struct CallbackServerGuard(Vec<Arc<Server>>);
+
+impl Drop for CallbackServerGuard {
+    fn drop(&mut self) {
+        for server in &self.0 {
+            server.unblock();
+        }
+    }
+}
+
 /// Run the OAuth callback server
 async fn run_oauth_server(
-    server: Arc<Server>,
+    servers: Vec<Arc<Server>>,
     pkce: PkceCodes,
     expected_state: String,
     redirect_uri: String,
     account_name: String,
     cancelled: Arc<AtomicBool>,
 ) -> Result<OAuthLoginResult> {
+    let guard = CallbackServerGuard(servers.clone());
+
+    // Bridge every listener (IPv4 and IPv6) into a single request queue.
+    let (tx, rx) = std::sync::mpsc::channel::<Request>();
+    for server in &servers {
+        let server = server.clone();
+        let tx = tx.clone();
+        thread::spawn(move || {
+            while let Ok(request) = server.recv() {
+                if tx.send(request).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    drop(tx);
+
     let timeout = Duration::from_secs(300); // 5 minute timeout
     let start = std::time::Instant::now();
 
@@ -226,11 +277,13 @@ async fn run_oauth_server(
             anyhow::bail!("OAuth login timed out");
         }
 
-        // Use recv_timeout to allow checking the timeout
-        let request = match server.recv_timeout(Duration::from_secs(1)) {
-            Ok(Some(req)) => req,
-            Ok(None) => continue,
-            Err(_) => continue,
+        // Wait briefly for a callback so cancellation and timeout stay responsive.
+        let request = match rx.recv_timeout(Duration::from_secs(1)) {
+            Ok(request) => request,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                anyhow::bail!("OAuth callback server stopped unexpectedly")
+            }
         };
 
         let result = handle_oauth_request(
@@ -245,11 +298,11 @@ async fn run_oauth_server(
         match result {
             HandleResult::Continue => continue,
             HandleResult::Success(account) => {
-                server.unblock();
+                drop(guard);
                 return Ok(OAuthLoginResult { account });
             }
             HandleResult::Error(e) => {
-                server.unblock();
+                drop(guard);
                 return Err(e);
             }
         }
@@ -346,27 +399,13 @@ async fn handle_oauth_request(
                     claims.account_id,
                 );
 
-                // Send success response
-                let success_html = r#"<!DOCTYPE html>
-<html>
-<head>
-    <title>Login Successful</title>
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
-        .container { text-align: center; background: white; padding: 40px 60px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
-        h1 { color: #333; margin-bottom: 10px; }
-        p { color: #666; }
-        .checkmark { font-size: 48px; margin-bottom: 20px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="checkmark">✓</div>
-        <h1>Login Successful!</h1>
-        <p>You can close this window and return to Codex Locker.</p>
-    </div>
-</body>
-</html>"#;
+                // Send success response (in the browser's language)
+                let accept_language = request
+                    .headers()
+                    .iter()
+                    .find(|header| header.field.equiv("Accept-Language"))
+                    .map(|header| header.value.as_str().to_string());
+                let success_html = login_success_html(accept_language.as_deref());
 
                 let response = Response::from_string(success_html).with_header(
                     Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..])
@@ -398,4 +437,136 @@ pub async fn wait_for_oauth_login(
 ) -> Result<StoredAccount> {
     let result = rx.await.context("OAuth login was cancelled")??;
     Ok(result.account)
+}
+
+const LOGIN_SUCCESS_HTML_EN: &str = r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Login Successful</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .container { text-align: center; background: white; padding: 40px 60px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        h1 { color: #333; margin-bottom: 10px; }
+        p { color: #666; }
+        .checkmark { font-size: 48px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="checkmark">✓</div>
+        <h1>Login Successful!</h1>
+        <p>You can close this window and return to Codex Locker.</p>
+    </div>
+</body>
+</html>"#;
+
+const LOGIN_SUCCESS_HTML_ZH: &str = r#"<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>登录成功</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .container { text-align: center; background: white; padding: 40px 60px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+        h1 { color: #333; margin-bottom: 10px; }
+        p { color: #666; }
+        .checkmark { font-size: 48px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="checkmark">✓</div>
+        <h1>登录成功！</h1>
+        <p>可以关闭此页面并返回 Codex Locker。</p>
+    </div>
+</body>
+</html>"#;
+
+/// Whether the browser's `Accept-Language` header prefers Chinese.
+pub fn accepts_chinese(accept_language: Option<&str>) -> bool {
+    let Some(value) = accept_language else {
+        return false;
+    };
+    let mut best: Option<(String, f32)> = None;
+    for part in value.split(',') {
+        let mut pieces = part.trim().split(';');
+        let Some(tag) = pieces.next() else {
+            continue;
+        };
+        let tag = tag.trim().to_ascii_lowercase();
+        if tag.is_empty() {
+            continue;
+        }
+        let quality = pieces
+            .find_map(|piece| {
+                let piece = piece.trim();
+                piece
+                    .strip_prefix("q=")
+                    .and_then(|q| q.trim().parse::<f32>().ok())
+            })
+            .unwrap_or(1.0);
+        if quality <= 0.0 {
+            continue;
+        }
+        let is_better = match &best {
+            Some((_, best_quality)) => quality > *best_quality,
+            None => true,
+        };
+        if is_better {
+            best = Some((tag, quality));
+        }
+    }
+    best.map(|(tag, _)| tag.starts_with("zh")).unwrap_or(false)
+}
+
+/// Page shown in the browser after a successful OAuth callback.
+pub fn login_success_html(accept_language: Option<&str>) -> &'static str {
+    if accepts_chinese(accept_language) {
+        LOGIN_SUCCESS_HTML_ZH
+    } else {
+        LOGIN_SUCCESS_HTML_EN
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binds_ipv4_and_prefers_same_port_on_ipv6_loopback() {
+        let (servers, port) = bind_callback_servers(0).expect("listener binds");
+        assert!(port > 0);
+        assert!(!servers.is_empty());
+        assert_eq!(
+            servers[0].server_addr().to_ip().map(|addr| addr.port()),
+            Some(port)
+        );
+        for server in &servers {
+            let addr = server.server_addr().to_ip().expect("ip listener");
+            assert_eq!(addr.port(), port, "all listeners share the redirect port");
+            assert!(addr.ip().is_loopback());
+        }
+        // Guard unblocks every listener so the accept threads can exit.
+        drop(CallbackServerGuard(servers));
+    }
+
+    #[test]
+    fn accepts_chinese_picks_highest_quality_language() {
+        assert!(accepts_chinese(Some("zh-CN,zh;q=0.9,en;q=0.8")));
+        assert!(!accepts_chinese(Some("en-US,en;q=0.9,zh-CN;q=0.8")));
+        assert!(accepts_chinese(Some("zh-Hans-CN,zh;q=0.9")));
+        assert!(accepts_chinese(Some("en;q=0.7,zh;q=0.9")));
+        assert!(!accepts_chinese(Some("en-GB,en;q=0.9")));
+        assert!(!accepts_chinese(Some("zh;q=0")));
+        assert!(!accepts_chinese(None));
+        assert!(!accepts_chinese(Some("")));
+    }
+
+    #[test]
+    fn success_page_matches_browser_language() {
+        assert!(login_success_html(Some("zh-CN,zh;q=0.9")).contains("登录成功"));
+        assert!(login_success_html(Some("en-US,en;q=0.9")).contains("Login Successful"));
+        assert!(login_success_html(None).contains("Login Successful"));
+    }
 }

@@ -6,6 +6,7 @@ pub mod app_menu;
 pub mod auth;
 pub mod auto_warmup;
 pub mod commands;
+pub mod net;
 #[cfg(desktop)]
 pub mod tray;
 pub mod types;
