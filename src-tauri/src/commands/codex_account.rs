@@ -123,8 +123,45 @@ fn python_version_ok(output: &str) -> bool {
     (major, minor) >= (3, 11)
 }
 
+/// On Windows the official installer does not always add Python to PATH;
+/// look in the default install roots too (newest version first).
+#[cfg(windows)]
+fn extra_python_candidates() -> Vec<(String, Vec<String>)> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(PathBuf::from(local).join("Programs").join("Python"));
+    }
+    if let Some(pf) = std::env::var_os("ProgramFiles") {
+        roots.push(PathBuf::from(pf));
+    }
+    let mut exes: Vec<PathBuf> = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if !name.starts_with("python3") {
+                continue;
+            }
+            let exe = entry.path().join("python.exe");
+            if exe.is_file() {
+                exes.push(exe);
+            }
+        }
+    }
+    exes.sort();
+    exes.reverse();
+    exes.into_iter()
+        .map(|exe| (exe.to_string_lossy().into_owned(), Vec::new()))
+        .collect()
+}
+
 fn find_python() -> Option<(String, Vec<String>)> {
-    for (program, args) in python_candidates() {
+    let mut candidates = python_candidates();
+    #[cfg(windows)]
+    candidates.extend(extra_python_candidates());
+    for (program, args) in candidates {
         let Ok(output) = Command::new(&program)
             .args(&args)
             .arg("--version")
