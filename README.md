@@ -92,7 +92,7 @@ Prerequisites:
 - Python 3.11+ — optional, only needed for the bundled CLI Profiles bridge when `codex-account` is not on `PATH`
 
 ```bash
-git clone https://github.com/codex-locker/codex-locker.git
+git clone https://github.com/dseasea-byte/codex-locker.git
 cd codex-locker
 
 pnpm install
@@ -177,7 +177,7 @@ pnpm release patch      # prepare a release commit + tag
 (`.github/workflows/build.yml`) signs update artifacts and publishes `latest.json`, and the app polls:
 
 ```
-https://github.com/codex-locker/codex-locker/releases/latest/download/latest.json
+https://github.com/dseasea-byte/codex-locker/releases/latest/download/latest.json
 ```
 
 Add two repository secrets (Settings → Secrets and variables → Actions) before publishing a release:
