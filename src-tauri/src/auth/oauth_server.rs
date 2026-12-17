@@ -194,15 +194,26 @@ pub async fn start_oauth_login(
 /// some browsers elsewhere) `localhost` resolves to `::1` before `127.0.0.1`,
 /// so the IPv6 loopback is bound on the same port whenever the OS allows it.
 fn bind_callback_servers(preferred_port: u16) -> Result<(Vec<Arc<Server>>, u16)> {
-    let (primary, fallback_reason) = match Server::http(("127.0.0.1", preferred_port)) {
-        Ok(server) => (server, None),
-        Err(default_err) => {
-            let server = Server::http(("127.0.0.1", 0)).map_err(|fallback_err| {
-                anyhow::anyhow!(
-                    "Failed to start OAuth server: default port {preferred_port} error: {default_err}; fallback error: {fallback_err}"
-                )
-            })?;
-            (server, Some(default_err))
+    // The previous login flow may still be shutting down its listener for a
+    // fraction of a second after being cancelled, so retry the preferred port
+    // briefly before falling back to an OS-assigned port.
+    let mut preferred_attempts = 0;
+    let (primary, fallback_reason) = loop {
+        match Server::http(("127.0.0.1", preferred_port)) {
+            Ok(server) => break (server, None),
+            Err(err) => {
+                preferred_attempts += 1;
+                if preferred_port != 0 && preferred_attempts < 8 {
+                    thread::sleep(Duration::from_millis(150));
+                    continue;
+                }
+                let server = Server::http(("127.0.0.1", 0)).map_err(|fallback_err| {
+                    anyhow::anyhow!(
+                        "Failed to start OAuth server: default port {preferred_port} error: {err}; fallback error: {fallback_err}"
+                    )
+                })?;
+                break (server, Some(err));
+            }
         }
     };
     let port = match primary.server_addr().to_ip() {
