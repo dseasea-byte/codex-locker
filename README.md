@@ -22,7 +22,35 @@
 
 ![Codex Locker — macOS](docs/screenshots/02-macos-light-profiles.png)
 
-## 中文简介
+## 号柜宣言 · The Locker Manifesto
+
+> ⚠️ 前方高能自夸预警：以下内容含 200% 夸张成分，请搭配下方正经功能说明一起食用。
+
+**Codex Locker（号柜）——不是插件，不是脚本，更不是命令行小玩具，而是一整套 Codex 账号的豪宅物业管理系统。**
+
+- 别人还在 `~/.codex/auth.json` 里手忙脚乱地复制粘贴，你已经**一键开柜、秒级换号**，丝滑得像在换一台跑车。
+- 5 小时窗口、7 天周限、剩余额度、Credits、重置券到期……所有风吹草动尽收眼底，**比你的记账 App 还懂你的钱包**。
+- 手动预热、重置后自动续杯、定时预热排班——**你睡觉的时候它替你值班，比你本人还自律**。
+- 原生托盘常驻 + 浏览器远程面板，**人在客厅，号在机房，运筹帷幄之中，决胜千里之外**。
+- 简体中文 / English 跟随系统实时切换，macOS / Windows / Linux 同一套界面，**三界通杀，一个不落**。
+- 内置 `codex-account` CLI 桥接、账号导入导出、会话恢复、被占用自动让路、Token 轮换保护……**别人有的它都有，别人没有的它也有**。
+- 用上 Codex Locker 之后，你只会剩下两个烦恼：**号太多不知道翻谁的牌**，以及**朋友问你为什么能这么丝滑**。
+
+> **One locker per Codex account.** 以前是你伺候 Codex，现在是 Codex 排队等你翻牌。
+
+### The exaggerated pitch (EN)
+
+**Codex Locker is not a plugin, not a script, not a command-line toy — it is a full-service luxury property management system for your Codex accounts.**
+
+- Switch accounts in one click while everyone else is still copy-pasting `auth.json` like it's 2009.
+- Watch every 5-hour window, weekly limit, credit balance and reset-credit expiry — **it understands your wallet better than your budgeting app**.
+- Manual, post-reset and scheduled warm-ups: **it clocks in while you sleep, with more discipline than you have ever had**.
+- Native tray plus a browser dashboard — **run your accounts from the couch while they live in the cloud**.
+- Follow-system 简体中文 / English, identical UI on macOS, Windows and Linux — **one app to rule all three platforms**.
+- Bundled `codex-account` CLI bridge, import/export, session recovery, blocked-switch recovery, token-rotation protection… **everything you need, plus the things you didn't know you needed**.
+- After installing Codex Locker you will have exactly two problems left: **too many accounts to choose from, and friends asking why everything you do feels so smooth**.
+
+## 功能速览（正经版）
 
 Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具：
 
