@@ -165,8 +165,22 @@ pnpm version:patch      # or version:minor / version:major / version:bump 1.2.3
 pnpm release patch      # prepare a release commit + tag
 ```
 
-> Auto-updates require a signing key that matches the `pubkey` in `src-tauri/tauri.conf.json`.
-> Generate a fresh key pair with `npx tauri signer generate` and update the updater endpoint for your repository before publishing releases.
+### Auto-updates
+
+`src-tauri/tauri.conf.json` ships the Codex Locker updater public key. The release workflow
+(`.github/workflows/build.yml`) signs update artifacts and publishes `latest.json`, and the app polls:
+
+```
+https://github.com/codex-locker/codex-locker/releases/latest/download/latest.json
+```
+
+Add two repository secrets (Settings → Secrets and variables → Actions) before publishing a release:
+
+- `TAURI_SIGNING_PRIVATE_KEY` — contents of the private key file (`~/.tauri/codex-locker.key`)
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — its password
+
+If the repository lives under a different owner or name, update `plugins.updater.endpoints` in
+`src-tauri/tauri.conf.json` to match. Keep the private key and its password out of the repository.
 
 ## Disclaimer
 

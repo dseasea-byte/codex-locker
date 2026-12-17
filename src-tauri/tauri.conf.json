@@ -38,7 +38,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI0MUQ4MjE5MjMxNkMxRjgKUldUNHdSWWpHWUlkdFBvWENvQ0d4aG1BdVVueUlTWXAxQmprMFBCOEsxT2NmakhQY0FxbjNsb3cK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU3NTk2M0U1RDNCODg4QTMKUldTamlMalQ1V05aVjE4VFVob1ZGTFlQeXUyVUhzR0JWQUJxMDdyVkRQM01VLy9ONGpDUXB1M0IK",
       "endpoints": [
         "https://github.com/codex-locker/codex-locker/releases/latest/download/latest.json"
       ]
