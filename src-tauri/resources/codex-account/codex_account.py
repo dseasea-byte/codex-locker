@@ -69,7 +69,7 @@ def write_json(path, value, overwrite=True):
         raise Error("拒绝覆盖符号链接。")
     fd, name = tempfile.mkstemp(prefix=".account-", dir=path.parent)
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             if hasattr(os, "fchmod"):
                 os.fchmod(f.fileno(), 0o600)
             json.dump(value, f, ensure_ascii=False, indent=2)
@@ -227,8 +227,9 @@ class Accounts:
             raise Error("CODEX_HOME 不能是符号链接。")
         private_dir(self.root)
         private_dir(self.profiles)
-        fd = os.open(self.root / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w") as f:
+        fd = os.open(self.root / ".lock",
+                     os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             if fcntl is not None:
                 try:
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -245,7 +246,7 @@ class Accounts:
     def check_store(self):
         path = self.home / "config.toml"
         try:
-            config = tomllib.loads(path.read_text()) if path.exists() else {}
+            config = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         except (ValueError, OSError):
             raise Error("无法解析 Codex config.toml。") from None
         if config.get("cli_auth_credentials_store", "file") != "file":
@@ -504,6 +505,13 @@ class Accounts:
 
 
 def main(argv=None):
+    # Always emit UTF-8, even when Windows pipes default to a legacy code page.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     parser = argparse.ArgumentParser(description="本地保存和切换 Codex CLI 账号；不输出 token/key。")
     parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")),

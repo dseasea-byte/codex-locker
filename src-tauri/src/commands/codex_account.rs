@@ -109,18 +109,41 @@ fn python_candidates() -> Vec<(String, Vec<String>)> {
     candidates
 }
 
+/// The bundled CLI needs `tomllib`, so Python 3.11+ is required.
+fn python_version_ok(output: &str) -> bool {
+    let Some(rest) = output.trim().strip_prefix("Python ") else {
+        return false;
+    };
+    let mut parts = rest.split('.');
+    let major: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let minor: u32 = parts
+        .next()
+        .and_then(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok())
+        .unwrap_or(0);
+    (major, minor) >= (3, 11)
+}
+
 fn find_python() -> Option<(String, Vec<String>)> {
     for (program, args) in python_candidates() {
-        let ok = Command::new(&program)
+        let Ok(output) = Command::new(&program)
             .args(&args)
             .arg("--version")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|status| status.success())
-            .unwrap_or(false);
-        if ok {
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .output()
+        else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if python_version_ok(&text) {
             return Some((program, args));
         }
     }
@@ -175,7 +198,7 @@ fn resolve_launch() -> Result<CliLaunch, String> {
 }
 
 fn build_command(launch: &CliLaunch, args: &[String]) -> Command {
-    match launch {
+    let mut command = match launch {
         CliLaunch::Direct { program } => {
             let mut command = Command::new(program);
             command.args(args);
@@ -190,7 +213,11 @@ fn build_command(launch: &CliLaunch, args: &[String]) -> Command {
             command.args(python_args).arg(script).args(args);
             command
         }
-    }
+    };
+    // The CLI prints UTF-8 Chinese messages; force Python on Windows to emit
+    // UTF-8 instead of the legacy console code page (cp936/cp1252/...).
+    command.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
+    command
 }
 
 fn read_pipe<R: Read + Send + 'static>(mut pipe: R) -> std::thread::JoinHandle<String> {
@@ -590,5 +617,17 @@ mod tests {
             stderr: "错误：账号不存在：x\n".into(),
         };
         assert_eq!(cli_error(&out), "账号不存在：x");
+    }
+
+    #[test]
+    fn accepts_only_python_311_and_newer() {
+        assert!(python_version_ok("Python 3.11.9"));
+        assert!(python_version_ok("Python 3.13.12\r\n"));
+        assert!(python_version_ok("Python 3.12.0a7"));
+        assert!(python_version_ok("Python 4.0.0"));
+        assert!(!python_version_ok("Python 3.10.11"));
+        assert!(!python_version_ok("Python 2.7.18"));
+        assert!(!python_version_ok("Python 3"));
+        assert!(!python_version_ok(""));
     }
 }
