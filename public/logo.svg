@@ -1,0 +1,54 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!--
+    Codex Locker (号柜) app mark.
+    Three locker doors on a dark tile; the right-hand locker is active
+    (emerald) and carries the keyhole. Kept bold so it reads at 16 px.
+  -->
+  <defs>
+    <linearGradient id="tile" x1="112" y1="56" x2="912" y2="968" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="1" stop-color="#1C2C48"/>
+    </linearGradient>
+    <linearGradient id="door" x1="0" y1="248" x2="0" y2="776" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3E5273"/>
+      <stop offset="1" stop-color="#283650"/>
+    </linearGradient>
+    <linearGradient id="active" x1="656" y1="248" x2="856" y2="776" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4ADE80"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile -->
+  <rect width="1024" height="1024" rx="228" fill="url(#tile)"/>
+  <rect x="8" y="8" width="1008" height="1008" rx="220" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="16"/>
+
+  <!-- Left locker door -->
+  <rect x="168" y="248" width="200" height="528" rx="46" fill="url(#door)"/>
+  <g fill="#FFFFFF" fill-opacity="0.24">
+    <rect x="212" y="310" width="112" height="18" rx="9"/>
+    <rect x="212" y="350" width="112" height="18" rx="9"/>
+    <rect x="212" y="390" width="112" height="18" rx="9"/>
+  </g>
+  <circle cx="268" cy="556" r="19" fill="#FFFFFF" fill-opacity="0.34"/>
+
+  <!-- Middle locker door -->
+  <rect x="412" y="248" width="200" height="528" rx="46" fill="url(#door)"/>
+  <g fill="#FFFFFF" fill-opacity="0.24">
+    <rect x="456" y="310" width="112" height="18" rx="9"/>
+    <rect x="456" y="350" width="112" height="18" rx="9"/>
+    <rect x="456" y="390" width="112" height="18" rx="9"/>
+  </g>
+  <circle cx="512" cy="556" r="19" fill="#FFFFFF" fill-opacity="0.34"/>
+
+  <!-- Active locker door -->
+  <rect x="656" y="248" width="200" height="528" rx="46" fill="url(#active)"/>
+  <g fill="#FFFFFF" fill-opacity="0.38">
+    <rect x="700" y="310" width="112" height="18" rx="9"/>
+    <rect x="700" y="350" width="112" height="18" rx="9"/>
+    <rect x="700" y="390" width="112" height="18" rx="9"/>
+  </g>
+  <!-- Keyhole -->
+  <circle cx="756" cy="540" r="34" fill="#FFFFFF"/>
+  <rect x="745" y="560" width="22" height="58" rx="10" fill="#FFFFFF"/>
+</svg>
