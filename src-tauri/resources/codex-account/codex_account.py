@@ -367,7 +367,7 @@ class Accounts:
             owners[who] = profile_name
         self._install_profiles(incoming, existing)
         print(f"已导入 {len(incoming)} 个账号存档，当前登录未改变。")
-        print("切换请先退出 Codex/ChatGPT，再运行：codex-account use 账号名称")
+        print("切换请先退出 Codex/ChatGPT，再在 Codex Locker 的 CLI 档案面板中切换。")
 
     def _install_profiles(self, incoming, existing):
         staging = Path(tempfile.mkdtemp(prefix="import-", dir=self.root))
@@ -501,7 +501,7 @@ class Accounts:
             if any(a in ("--help", "-h", "--version", "-V") for a in arguments):
                 return
             self.save(name, read_json(Path(tmp) / "auth.json"), replace)
-        print("已保存 " + name + "，当前账号未改变。切换请运行：codex-account use " + name)
+        print("已保存 " + name + "，当前账号未改变。可在 Codex Locker 的 CLI 档案面板中切换。")
 
 
 def main(argv=None):
@@ -605,7 +605,7 @@ def main(argv=None):
                     if args.json:
                         print(json.dumps(records, ensure_ascii=False, indent=2))
                     elif not records:
-                        print("暂无账号。运行 codex-account save main 或 codex-account add second。")
+                        print("暂无账号。请先在 Codex Locker 中保存当前登录为存档，再添加其他账号。")
                     return 1 if any(r.get("usage", {}).get("error") for r in records) else 0
         return 0
     except (Error, native_codex.NativeError, OSError, subprocess.SubprocessError) as exc:

@@ -1,6 +1,6 @@
 [package]
 name = "codex-locker"
-version = "1.0.2"
+version = "1.0.3"
 description = "Codex Locker (号柜) — one locker per Codex account"
 authors = ["lampese", "Codex Locker contributors"]
 edition = "2021"

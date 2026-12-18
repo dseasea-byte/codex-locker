@@ -29,6 +29,12 @@ function sourceLabel(source: string): string {
   }
 }
 
+function cliVersionLabel(version: string | null | undefined): string {
+  if (!version) return "";
+  const match = version.match(/\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?/);
+  return match ? `v${match[0]}` : version;
+}
+
 function formatReset(resetsAt: number | null): string {
   if (resetsAt === null || !Number.isFinite(resetsAt)) return tNow("Unknown");
   try {
@@ -68,9 +74,9 @@ async function pickExportPath(defaultName: string): Promise<string | null> {
   if (isTauriRuntime()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
     const selected = await save({
-      title: tNow("Export codex-account profiles"),
+      title: tNow("Export CLI profiles"),
       defaultPath: defaultName,
-      filters: [{ name: tNow("Codex Account Export"), extensions: ["json"] }],
+      filters: [{ name: tNow("Codex Locker Export"), extensions: ["json"] }],
     });
     return typeof selected === "string" ? selected : null;
   }
@@ -82,8 +88,8 @@ async function pickImportPath(): Promise<string | null> {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
-      title: tNow("Import codex-account profiles"),
-      filters: [{ name: tNow("Codex Account Export"), extensions: ["json"] }],
+      title: tNow("Import CLI profiles"),
+      filters: [{ name: tNow("Codex Locker Export"), extensions: ["json"] }],
     });
     return typeof selected === "string" ? selected : null;
   }
@@ -152,7 +158,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
         if (!active) return;
         setStatus(bridge);
         if (!bridge.available) {
-          setError(bridge.error ?? t("codex-account CLI is unavailable."));
+          setError(bridge.error ?? t("The CLI bridge is unavailable."));
           return;
         }
         await loadLocal();
@@ -237,7 +243,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
     const key = all ? "export:all" : `export:${name ?? "current"}`;
     void runAction(key, async () => {
       const target = await pickExportPath(
-        all ? "accounts.codex-accounts.json" : `${name ?? "current"}.codex-account.json`
+        all ? "accounts.codex-locker.json" : `${name ?? "current"}.codex-locker.json`
       );
       if (!target) return;
       const message = await invokeBackend<string>("cli_profiles_export", {
@@ -297,7 +303,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               {t("CLI Profiles")}
             </h2>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              {t("codex-account-switcher profile bridge: save, switch, check quota, import and export")}
+              {t("Codex Locker profile bridge: save, switch, check quota, import and export")}
             </p>
           </div>
           <button
@@ -316,7 +322,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
                     <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    codex-account {status.version ?? ""}
+                    Codex Locker CLI {cliVersionLabel(status.version)}
                   </span>
                   <span className="rounded bg-gray-200 px-1.5 py-0.5 dark:bg-gray-800">
                     {sourceLabel(status.source)}
@@ -338,7 +344,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
 
           {status && !status.store_ok && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
-              {t("Current cli_auth_credentials_store = \"{mode}\", but codex-account only supports file storage. Set cli_auth_credentials_store = \"file\" in {path} and sign in again.")
+              {t("Current cli_auth_credentials_store = \"{mode}\", but the CLI bridge only supports file storage. Set cli_auth_credentials_store = \"file\" in {path} and sign in again.")
                 .replace("{mode}", status.store_mode ?? "")
                 .replace("{path}", `${status.codex_home}/config.toml`)}
             </div>
@@ -511,7 +517,7 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
                 </p>
               ) : profiles.length === 0 ? (
                 <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                  {t("No codex-account profiles yet. Sign in to Codex, then save one above, or use Import.")}
+                  {t("No CLI profiles yet. Sign in to Codex, then save one above, or use Import.")}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -589,17 +595,10 @@ export function CliProfilesModal({ onClose, onAuthChanged }: CliProfilesModalPro
               <p className="font-medium text-gray-800 dark:text-gray-100">{t("How to enable the CLI bridge")}</p>
               <ol className="mt-1 list-decimal space-y-1 pl-4">
                 <li>
-                  {t("Install Python 3.11+ (the app bundles the codex-account-switcher 0.3.0 script, so no separate CLI install is needed).")}
+                  {t("Install Python 3.11+ (Codex Locker bundles the CLI bridge script, so no separate CLI install is needed).")}
                 </li>
                 <li>
-                  {t("Or run")}{" "}
-                  <code className="rounded bg-gray-200 px-1 py-0.5 dark:bg-gray-800">
-                    pipx install 'git+https://github.com/shx2005/codex-account-switcher.git@v0.3.0'
-                  </code>
-                  {t(" so that codex-account is available on PATH.")}
-                </li>
-                <li>
-                  {t("You can also point the CODEX_LOCKER_ACCOUNT_CLI environment variable at a custom codex-account executable.")}
+                  {t("You can also point the CODEX_LOCKER_ACCOUNT_CLI environment variable at a custom CLI executable.")}
                 </li>
               </ol>
             </div>

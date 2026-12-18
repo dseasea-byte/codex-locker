@@ -1,7 +1,7 @@
 {
   "name": "codex-locker",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Codex Locker (号柜) — one locker per Codex account",
   "type": "module",
   "scripts": {

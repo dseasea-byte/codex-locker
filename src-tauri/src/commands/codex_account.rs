@@ -54,7 +54,9 @@ pub struct CliBridgeStatus {
 
 fn bundled_cli_dir() -> Result<PathBuf, String> {
     let config_dir = crate::auth::get_config_dir().map_err(|e| e.to_string())?;
-    Ok(config_dir.join("codex-account-cli"))
+    let legacy = config_dir.join("codex-account-cli");
+    let _ = std::fs::remove_dir_all(legacy);
+    Ok(config_dir.join("cli-bridge"))
 }
 
 fn write_if_changed(path: &Path, contents: &str) -> Result<(), String> {
@@ -65,7 +67,7 @@ fn write_if_changed(path: &Path, contents: &str) -> Result<(), String> {
         return Ok(());
     }
     std::fs::write(path, contents)
-        .map_err(|e| format!("无法写入内置 codex-account CLI：{}: {e}", path.display()))?;
+        .map_err(|e| format!("无法写入内置 CLI：{}: {e}", path.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -85,7 +87,7 @@ fn ensure_bundled_script() -> Result<PathBuf, String> {
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
     write_if_changed(&dir.join("native_codex.py"), NATIVE_SCRIPT)?;
-    let script = dir.join("codex_account.py");
+    let script = dir.join("codex_locker_cli.py");
     write_if_changed(&script, CLI_SCRIPT)?;
     Ok(script)
 }
@@ -224,7 +226,7 @@ fn resolve_launch() -> Result<CliLaunch, String> {
     }
 
     let python = find_python().ok_or_else(|| {
-        "未找到 codex-account 命令，也没有可用的 Python 3 运行内置 CLI。请安装 Python 3.11+ 或执行 pipx install 'git+https://github.com/shx2005/codex-account-switcher.git@v0.3.0'。".to_string()
+        "未找到内置 CLI，也没有可用的 Python 3。请安装 Python 3.11+。".to_string()
     })?;
     let script = ensure_bundled_script()?;
     Ok(CliLaunch::Bundled {
@@ -272,15 +274,15 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<CliOutput
         .stderr(Stdio::piped());
     let mut child = command
         .spawn()
-        .map_err(|e| format!("无法启动 codex-account：{e}"))?;
+        .map_err(|e| format!("无法启动内置 CLI：{e}"))?;
     let stdout_pipe = child
         .stdout
         .take()
-        .ok_or_else(|| "无法读取 codex-account 输出".to_string())?;
+        .ok_or_else(|| "无法读取内置 CLI 输出".to_string())?;
     let stderr_pipe = child
         .stderr
         .take()
-        .ok_or_else(|| "无法读取 codex-account 错误输出".to_string())?;
+        .ok_or_else(|| "无法读取内置 CLI 错误输出".to_string())?;
     let stdout_handle = read_pipe(stdout_pipe);
     let stderr_handle = read_pipe(stderr_pipe);
 
@@ -293,7 +295,7 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<CliOutput
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(format!(
-                        "codex-account 执行超时（{} 秒）。",
+                        "内置 CLI 执行超时（{} 秒）。",
                         timeout.as_secs()
                     ));
                 }
@@ -301,7 +303,7 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<CliOutput
             }
             Err(error) => {
                 let _ = child.kill();
-                return Err(format!("等待 codex-account 失败：{error}"));
+                return Err(format!("等待内置 CLI 失败：{error}"));
             }
         }
     };
@@ -326,7 +328,7 @@ fn cli_error(out: &CliOutput) -> String {
     } else if !out.stdout.trim().is_empty() {
         out.stdout.trim()
     } else {
-        return "codex-account 执行失败，未返回错误信息。".to_string();
+        return "内置 CLI 执行失败，未返回错误信息。".to_string();
     };
     raw.strip_prefix("错误：").unwrap_or(raw).to_string()
 }
@@ -470,7 +472,7 @@ pub fn cli_profiles_list(
         return Err(cli_error(&out));
     }
     serde_json::from_str::<Vec<Value>>(stdout)
-        .map_err(|error| format!("无法解析 codex-account 输出：{error}；{}", cli_error(&out)))
+        .map_err(|error| format!("无法解析内置 CLI 输出：{error}；{}", cli_error(&out)))
 }
 
 /// Show one profile (or the active login) with live usage unless `local`.
@@ -500,7 +502,7 @@ pub fn cli_profiles_show(
         return Err(cli_error(&out));
     }
     serde_json::from_str::<Value>(stdout)
-        .map_err(|error| format!("无法解析 codex-account 输出：{error}；{}", cli_error(&out)))
+        .map_err(|error| format!("无法解析内置 CLI 输出：{error}；{}", cli_error(&out)))
 }
 
 /// Save the current `$CODEX_HOME/auth.json` login as a named profile.
@@ -623,7 +625,7 @@ mod tests {
     #[test]
     fn detects_credentials_store_mode() {
         let dir = std::env::temp_dir().join(format!(
-            "codex-account-store-{}",
+            "cli-bridge-store-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();

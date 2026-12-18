@@ -16,7 +16,7 @@
 
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.2-brightgreen">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.3-brightgreen">
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 </p>
 
@@ -33,7 +33,7 @@
 - 手动预热、重置后自动续杯、定时预热排班——**你睡觉的时候它替你值班，比你本人还自律**。
 - 原生托盘常驻 + 浏览器远程面板，**人在客厅，号在机房，运筹帷幄之中，决胜千里之外**。
 - 简体中文 / English 跟随系统实时切换，macOS / Windows / Linux 同一套界面，**三界通杀，一个不落**。
-- 内置 `codex-account` CLI 桥接、账号导入导出、会话恢复、被占用自动让路、Token 轮换保护……**别人有的它都有，别人没有的它也有**。
+- 内置 Codex Locker CLI 桥接、账号导入导出、会话恢复、被占用自动让路、Token 轮换保护……**别人有的它都有，别人没有的它也有**。
 - 用上 Codex Locker 之后，你只会剩下两个烦恼：**号太多不知道翻谁的牌**，以及**朋友问你为什么能这么丝滑**。
 
 > **One locker per Codex account.** 以前是你伺候 Codex，现在是 Codex 排队等你翻牌。
@@ -47,7 +47,7 @@
 - Manual, post-reset and scheduled warm-ups: **it clocks in while you sleep, with more discipline than you have ever had**.
 - Native tray plus a browser dashboard — **run your accounts from the couch while they live in the cloud**.
 - Follow-system 简体中文 / English, identical UI on macOS, Windows and Linux — **one app to rule all three platforms**.
-- Bundled `codex-account` CLI bridge, import/export, session recovery, blocked-switch recovery, token-rotation protection… **everything you need, plus the things you didn't know you needed**.
+- Bundled Codex Locker CLI bridge, import/export, session recovery, blocked-switch recovery, token-rotation protection… **everything you need, plus the things you didn't know you needed**.
 - After installing Codex Locker you will have exactly two problems left: **too many accounts to choose from, and friends asking why everything you do feels so smooth**.
 
 ## 功能速览（正经版）
@@ -56,7 +56,7 @@ Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具
 
 - **多账号管理**：添加、重命名、隐藏、导入导出账号，一键切换 `~/.codex/auth.json`
 - **额度监控**：5 小时 / 7 天窗口用量、剩余比例、重置时间、Credits 与重置券到期提醒
-- **CLI Profiles 桥接**：内置 `codex-account` 存档管理（保存 / 切换 / 查额度 / 加密备份之外的明文迁移包导入导出）
+- **CLI Profiles 桥接**：内置 Codex Locker CLI 存档管理（保存 / 切换 / 查额度 / 加密备份之外的明文迁移包导入导出）
 - **省心自动化**：定时 / 自动预热、托盘常驻、切换被占用的 Codex 时提供关闭并恢复会话流程
 - **界面语言**：支持跟随系统、简体中文、English，主窗口、对话框和托盘菜单实时同步
 - **跨平台**：macOS、Windows、Linux 同一套界面，也可通过浏览器访问局域网面板
@@ -80,7 +80,7 @@ Codex Locker（号柜）是一款管理多个 OpenAI Codex 账号的桌面工具
 - **Multi-account management** — Add, rename, mask, import, export, and manage multiple Codex accounts in one place
 - **Quick switching** — Switch from the main window, native tray menu, or tray popup while preserving rotated ChatGPT sessions
 - **Usage & rate-limit monitoring** — Real-time 5-hour and weekly windows, reset timing, credits, subscription expiry, reset-credit badges, and per-account usage stats
-- **CLI Profiles (codex-account-switcher bridge)** — Save, switch, query quota, and import/export named `codex-account` profiles without leaving the app
+- **CLI Profiles (Codex Locker CLI bridge)** — Save, switch, query quota, and import/export named CLI profiles without leaving the app
 - **Automatic warm-up** — Warm one or all accounts manually, after each 5-hour reset window, or at scheduled times of day
 - **System tray & Dock control** — Tray popup with quota and active-account stats; macOS Dock or menu-bar-only mode
 - **Blocked-switch recovery** — Detect running Codex sessions and offer a force-close flow before retrying a switch
@@ -117,7 +117,7 @@ Prerequisites:
 - [Node.js](https://nodejs.org/) (v18+)
 - [pnpm](https://pnpm.io/) (or npm)
 - [Rust](https://rustup.rs/)
-- Python 3.11+ — optional, only needed for the bundled CLI Profiles bridge when `codex-account` is not on `PATH`
+- Python 3.11+ — optional, only needed for the bundled CLI Profiles bridge when no external `codex-account` CLI is on `PATH`
 
 ```bash
 git clone https://github.com/dseasea-byte/codex-locker.git
@@ -178,15 +178,15 @@ Release installers are not code-signed yet. If Windows shows "Windows protected
 your PC", click **More info → Run anyway**. If a third-party antivirus
 (360, Huorong, etc.) quarantines the installer or the app, whitelist it.
 
-## CLI Profiles (codex-account bridge)
+## CLI Profiles (Codex Locker CLI bridge)
 
-Open the menu (⋯) → **CLI Profiles** to drive [`codex-account-switcher`](https://github.com/shx2005/codex-account-switcher) from the same window. Codex Locker keeps its own account store; this panel adds the CLI's named profiles next to it.
+Open the menu (⋯) → **CLI Profiles** to drive Codex Locker's bundled CLI bridge (based on the MIT-licensed [`codex-account-switcher`](https://github.com/shx2005/codex-account-switcher) 0.3.0) from the same window. Codex Locker keeps its own account store; this panel adds the bridge's named profiles next to it.
 
-- **Bundled CLI** — `codex-account` 0.3.0 (MIT) is embedded from `src-tauri/resources/codex-account/` and extracted to `~/.codex-locker/codex-account-cli/`. It runs with `python3` (3.11+) when `codex-account` is not on `PATH`.
+- **Bundled CLI** — embedded from `src-tauri/resources/codex-account/` and extracted to `~/.codex-locker/cli-bridge/`. It runs with `python3` (3.11+) when no external `codex-account` CLI is on `PATH`.
 - **Resolution order** — `CODEX_LOCKER_ACCOUNT_CLI` env override → `codex-account` on `PATH` → bundled script via Python (`CODEX_LOCKER_PYTHON` overrides the interpreter).
 - **Commands** — `cli_profiles_status`, `cli_profiles_list`, `cli_profiles_show`, `cli_profiles_save`, `cli_profiles_use`, `cli_profiles_remove`, `cli_profiles_export`, `cli_profiles_import` (desktop mode and web dashboard).
 - **Storage** — profiles live in `$CODEX_HOME/account-switcher/profiles/<name>.json`; the CLI requires `cli_auth_credentials_store = "file"` in `$CODEX_HOME/config.toml`.
-- **Windows** — the bundled copy adds small portability shims (`fcntl` → `msvcrt` lock, `ps` → `tasklist`, optional POSIX-only calls). Windows builds still need Python 3.11+ because `codex-account` is a Python CLI.
+- **Windows** — the bundled copy adds small portability shims (`fcntl` → `msvcrt` lock, `ps` → `tasklist`, optional POSIX-only calls). Windows builds still need Python 3.11+ because the bundled CLI is a Python script.
 - **Security** — export files are plaintext credentials; exports inside `CODEX_HOME` are rejected by the CLI. Switching is refused while Codex is running.
 
 ## How it works
@@ -213,7 +213,7 @@ ChatGPT can replace an OAuth refresh token after using it. Before Codex Locker w
 | --- | --- |
 | `~/.codex-locker/` | Codex Locker settings, account store, bundled CLI |
 | `~/.codex/auth.json` | Live Codex login (switching replaces this file) |
-| `$CODEX_HOME/account-switcher/profiles/` | `codex-account` CLI profiles |
+| `$CODEX_HOME/account-switcher/profiles/` | CLI bridge profiles |
 
 Installs of the original Codex Switcher used `~/.codex-switcher/`; on first launch Codex Locker renames that folder to `~/.codex-locker/` so existing data keeps working.
 
