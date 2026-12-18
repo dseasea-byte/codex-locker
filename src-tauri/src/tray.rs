@@ -34,6 +34,8 @@ const ACCOUNTS_CHANGED_EVENT: &str = "accounts-changed";
 const SWITCH_ACCOUNT_BLOCKED_EVENT: &str = "switch-account-blocked";
 const ACCOUNT_ITEM_PREFIX: &str = "account:";
 const OPEN_ITEM_ID: &str = "open";
+const OPEN_PANEL_ITEM_ID: &str = "open-browser-panel";
+const RETRY_WINDOW_ITEM_ID: &str = "retry-window";
 const QUIT_ITEM_ID: &str = "quit";
 const TRAY_WIDTH: f64 = 300.0;
 const TRAY_HEIGHT: f64 = 420.0;
@@ -275,6 +277,13 @@ fn handle_tray_icon_event<R: Runtime>(tray: &tauri::tray::TrayIcon<R>, event: Tr
 
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 fn toggle_tray_window<R: Runtime>(app: &AppHandle<R>, cursor: PhysicalPosition<f64>) {
+    // The tray popup is itself a WebView. When the main WebView failed, the
+    // popup would be blank too, so surface the working browser panel instead.
+    if crate::webview_guard::is_degraded() {
+        crate::webview_guard::open_browser_panel(app);
+        return;
+    }
+
     let Some(window) = app.get_webview_window(TRAY_WINDOW) else {
         return;
     };
@@ -341,6 +350,8 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, store: &AccountsStore) -> tauri::R
     #[cfg(target_os = "macos")]
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItemBuilder::with_id(OPEN_ITEM_ID, "Open Codex Locker").build(app)?)?;
+    menu.append(&MenuItemBuilder::with_id(RETRY_WINDOW_ITEM_ID, "Retry Window").build(app)?)?;
+    menu.append(&MenuItemBuilder::with_id(OPEN_PANEL_ITEM_ID, "Open Browser Panel").build(app)?)?;
     menu.append(&MenuItemBuilder::with_id(QUIT_ITEM_ID, "Quit").build(app)?)?;
     Ok(menu)
 }
@@ -378,6 +389,10 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 
     match item_id {
         OPEN_ITEM_ID => show_main_window(app),
+        RETRY_WINDOW_ITEM_ID => {
+            crate::webview_guard::retry_window(app);
+        }
+        OPEN_PANEL_ITEM_ID => crate::webview_guard::open_browser_panel(app),
         QUIT_ITEM_ID => app.exit(0),
         _ => {
             let Some(account_id) = item_id.strip_prefix(ACCOUNT_ITEM_PREFIX) else {
@@ -453,6 +468,13 @@ fn refresh_tray_display<R: Runtime>(
     mode: TrayDisplayMode,
     title: Option<&str>,
 ) {
+    // When the main WebView has failed the tray icon must stay reachable so the
+    // recovery actions (open browser panel / retry / quit) remain available,
+    // even if the user normally hides the tray icon.
+    if crate::webview_guard::is_degraded() {
+        let _ = tray.set_visible(true);
+        return;
+    }
     match mode {
         TrayDisplayMode::IconAndSession => {
             if let Err(error) = tray.set_visible(true) {
@@ -504,6 +526,24 @@ fn refresh_tray_display<R: Runtime>(
 
 fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     restore_main_window(app);
+}
+
+/// Force the tray icon visible and point its tooltip at the browser panel.
+/// Used by the WebView watchdog when the main window falls back to the panel.
+pub fn show_fallback_state<R: Runtime>(app: &AppHandle<R>, panel_url: Option<&str>) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Err(error) = tray.set_visible(true) {
+        eprintln!("Failed to show tray icon: {error}");
+    }
+    let tooltip = match panel_url {
+        Some(url) => format!("Codex Locker — browser panel: {url}"),
+        None => "Codex Locker".to_string(),
+    };
+    if let Err(error) = tray.set_tooltip(Some(tooltip.as_str())) {
+        eprintln!("Failed to update tray tooltip: {error}");
+    }
 }
 
 // The tray title sits after the icon, e.g. "[icon] 66%".

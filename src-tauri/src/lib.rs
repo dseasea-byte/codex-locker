@@ -10,6 +10,8 @@ pub mod net;
 #[cfg(desktop)]
 pub mod tray;
 pub mod types;
+#[cfg(desktop)]
+pub mod webview_guard;
 pub mod web;
 
 use commands::{
@@ -23,13 +25,16 @@ use commands::{
     import_accounts_slim_text, kill_codex_processes, list_accounts,
     open_codex_recovery_conversation, open_main_window, prepare_codex_session_recovery, quit_app,
     refresh_account_metadata, refresh_all_accounts_usage, rename_account, report_usage,
-    resume_codex_session_recovery, set_auto_warmup_config, set_dock_display_mode,
-    set_masked_account_ids, start_login, switch_account, warmup_account, warmup_all_accounts,
+    report_webview_ready, resume_codex_session_recovery, set_auto_warmup_config,
+    set_dock_display_mode, set_masked_account_ids, start_login, switch_account,
+    warmup_account, warmup_all_accounts, webview_heartbeat,
 };
 use tauri::Emitter;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(desktop)]
+    webview_guard::init_logger();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -41,13 +46,14 @@ pub fn run() {
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 app_menu::setup(app.handle())?;
                 tray::setup(app.handle())?;
+                webview_guard::setup(app.handle());
                 auto_warmup::spawn_scheduler(app.handle().clone());
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             #[cfg(desktop)]
-            if window.label() == "main" {
+            if webview_guard::is_main_window_label(window.label()) {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     #[cfg(target_os = "macos")]
@@ -111,6 +117,8 @@ pub fn run() {
             open_main_window,
             quit_app,
             report_usage,
+            report_webview_ready,
+            webview_heartbeat,
             get_dock_display_mode,
             set_dock_display_mode,
             complete_close_behavior,
@@ -128,6 +136,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            // Recreating the main window destroys the old one first. While the
+            // replacement is being built the app temporarily has zero windows,
+            // which makes Tauri request an exit; keep the event loop alive so
+            // the replacement window (or the browser-panel fallback) can run.
+            // Programmatic exits (`AppHandle::exit`) carry a code and are not
+            // affected.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = &_event {
+                if code.is_none() && webview_guard::should_prevent_exit() {
+                    api.prevent_exit();
+                }
+            }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 commands::restore_main_window(_app);

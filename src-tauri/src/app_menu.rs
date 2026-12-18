@@ -59,7 +59,8 @@ fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 
     if item_id.as_ref() == DESKTOP_REOPEN_SETTINGS_ID {
         crate::commands::open_main_window(app.clone());
-        if let Err(error) = app.emit_to("main", "desktop-reopen-settings-requested", ()) {
+        let main_label = crate::webview_guard::main_window_label();
+        if let Err(error) = app.emit_to(main_label.as_str(), "desktop-reopen-settings-requested", ()) {
             eprintln!("Failed to open desktop reopen settings: {error}");
         }
         return;

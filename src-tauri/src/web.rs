@@ -139,9 +139,15 @@ pub fn run_lan_server(host: &str, port: u16) -> anyhow::Result<()> {
     let address = format!("{host}:{port}");
     let server = Server::http(&address)
         .map_err(|err| anyhow::anyhow!("Failed to bind HTTP server on {address}: {err}"))?;
+    println!("Codex Locker web server listening on http://{address}");
+    run_server(server)
+}
+
+/// Serve requests from an already-bound server. Shared by the standalone
+/// `codex-locker-web` binary and the desktop app's browser-panel fallback.
+pub fn run_server(server: Server) -> anyhow::Result<()> {
     let runtime = Runtime::new().context("Failed to start async runtime")?;
 
-    println!("Codex Locker web server listening on http://{address}");
     println!("Serving embedded frontend assets");
 
     for request in server.incoming_requests() {

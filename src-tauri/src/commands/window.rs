@@ -43,6 +43,25 @@ pub fn hide_tray_window(app: AppHandle) {
     }
 }
 
+/// Called by the main frontend as soon as it starts executing, proving that the
+/// WebView actually rendered instead of failing (for example a WebView2 GPU
+/// crash that leaves the window blank).
+#[tauri::command]
+pub fn report_webview_ready(window: tauri::WebviewWindow) {
+    #[cfg(desktop)]
+    crate::webview_guard::report_ready(window.label());
+    #[cfg(not(desktop))]
+    let _ = window;
+}
+
+/// Periodic liveness signal from the main frontend. The watchdog answers
+/// missed heartbeats with an active probe before declaring the WebView dead.
+#[tauri::command]
+pub fn webview_heartbeat() {
+    #[cfg(desktop)]
+    crate::webview_guard::heartbeat();
+}
+
 /// Bring the main window to the foreground and hide the tray popup.
 #[tauri::command]
 pub fn open_main_window(app: AppHandle) {
@@ -50,11 +69,24 @@ pub fn open_main_window(app: AppHandle) {
 }
 
 pub fn hide_main_window<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = app.get_webview_window(&current_main_window_label()) {
         let _ = window.hide();
     }
     #[cfg(target_os = "macos")]
     let _ = app.hide();
+}
+
+/// Label of the window currently acting as the main window. Recovery may
+/// replace "main" with a fresh label, so callers must not hardcode it.
+fn current_main_window_label() -> String {
+    #[cfg(desktop)]
+    {
+        crate::webview_guard::main_window_label()
+    }
+    #[cfg(not(desktop))]
+    {
+        "main".to_string()
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -86,7 +118,14 @@ pub fn restore_main_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(tray) = app.get_webview_window(TRAY_WINDOW) {
         let _ = tray.hide();
     }
-    if let Some(window) = app.get_webview_window("main") {
+    // When the main WebView failed and the app fell back to the browser panel,
+    // "open" should surface the working panel instead of a blank window.
+    #[cfg(desktop)]
+    if crate::webview_guard::is_degraded() {
+        crate::webview_guard::open_browser_panel(app);
+        return;
+    }
+    if let Some(window) = app.get_webview_window(&current_main_window_label()) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

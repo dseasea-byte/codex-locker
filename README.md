@@ -16,7 +16,7 @@
 
 <p align="center">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.1-brightgreen">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.2-brightgreen">
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
 </p>
 
@@ -143,6 +143,40 @@ Environment variables:
 - `CODEX_LOCKER_WEB_PORT` — override the port
 
 The browser dashboard serves the same UI and backend actions through `/api/invoke/*`.
+
+### Troubleshooting
+
+#### Windows: the window opens completely blank (white screen)
+
+On some Windows setups WebView2's GPU process crashes at startup (`GPU process
+exited unexpectedly: exit_code=5` in the WebView2 log, Crashpad dumps under
+`%LOCALAPPDATA%\com.codexlocker.app\EBWebView\Crashpad\reports\`), leaving the
+process alive with a blank window. This is most often seen when the app is
+launched from a restricted/sandboxed parent process (an AI agent sandbox, a
+service, a job object) instead of the normal desktop.
+
+Since **1.0.2** Codex Locker handles this automatically:
+
+1. The frontend reports readiness to a Rust watchdog; a missing handshake
+   (or missed heartbeats confirmed by an active probe) is treated as a dead
+   WebView.
+2. The main window is recreated once with GPU acceleration disabled
+   (`--disable-gpu`).
+3. If that still fails, the bundled browser panel starts in-process on
+   `http://127.0.0.1:3210`, opens in your default browser, and the tray icon
+   stays available with **Open Browser Panel**, **Retry Window** and **Quit**.
+
+Every recovery step is written to `~/.codex-locker/logs/webview-guard.log`.
+You can also force the browser panel directly (for example when WebView2 is
+missing or broken) by launching with `CODEX_LOCKER_FORCE_BROWSER_PANEL=1`.
+In the first place, prefer starting the app from the Start menu or by
+double-clicking it.
+
+#### Windows: SmartScreen or antivirus blocks the installer
+
+Release installers are not code-signed yet. If Windows shows "Windows protected
+your PC", click **More info → Run anyway**. If a third-party antivirus
+(360, Huorong, etc.) quarantines the installer or the app, whitelist it.
 
 ## CLI Profiles (codex-account bridge)
 

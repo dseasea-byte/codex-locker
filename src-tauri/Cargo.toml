@@ -1,6 +1,6 @@
 [package]
 name = "codex-locker"
-version = "1.0.1"
+version = "1.0.2"
 description = "Codex Locker (号柜) — one locker per Codex account"
 authors = ["lampese", "Codex Locker contributors"]
 edition = "2021"
@@ -24,6 +24,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", features = ["json"] }
 chrono = { version = "0.4", features = ["serde"] }
+log = "0.4"
 uuid = { version = "1", features = ["v4", "serde"] }
 dirs = "6"
 tiny_http = "0.12"
