@@ -5,7 +5,7 @@
 //! startup, leaving a live process with a completely blank window. This module
 //! turns that silent failure into a recoverable one:
 //!
-//! 1. The frontend reports readiness as soon as it starts executing and keeps
+//! 1. The frontend reports readiness after React mounts the app and keeps
 //!    sending heartbeats. A missing handshake (or missed heartbeats confirmed by
 //!    an active probe) means the WebView is dead.
 //! 2. The main window is recreated once with GPU acceleration disabled.
@@ -19,7 +19,7 @@ use std::io::Write;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindowBuilder};
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const PANEL_HOST: &str = "127.0.0.1";
@@ -176,8 +176,7 @@ struct GuardState {
     /// Labels of older main windows that are hidden and should be destroyed
     /// once the replacement window reports healthy.
     stale_labels: Vec<String>,
-    /// Timestamp since when the main window exists in the manager but cannot
-    /// be reached by the runtime (its creation failed).
+    /// Earliest time the main window was missing or unreachable.
     window_error_since: Option<u64>,
 }
 
@@ -195,6 +194,20 @@ static STATE: LazyLock<Mutex<GuardState>> = LazyLock::new(|| {
     })
 });
 
+// Switch the monitored label and the attempt together, before the new
+// WebView can send its first report. An older window may still be alive.
+impl GuardState {
+    fn start_replacement(&mut self, now: u64) -> (u64, String) {
+        let attempt = self.tracker.attempt + 1;
+        let old = std::mem::replace(&mut self.main_label, format!("main-recovery-{attempt}"));
+        self.stale_labels.push(old.clone());
+        self.tracker.start_attempt(attempt, now);
+        self.recovering = true;
+        self.window_error_since = None;
+        (attempt, old)
+    }
+}
+
 static PANEL_START_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 fn lock_state() -> MutexGuard<'static, GuardState> {
@@ -204,9 +217,11 @@ fn lock_state() -> MutexGuard<'static, GuardState> {
 /// Start the watchdog thread. Called once from the Tauri setup hook.
 pub fn setup(app: &AppHandle) {
     if force_browser_panel_requested() {
-        log_line("CODEX_LOCKER_FORCE_BROWSER_PANEL is set; starting directly in browser panel mode");
+        log_line(
+            "CODEX_LOCKER_FORCE_BROWSER_PANEL is set; starting directly in browser panel mode",
+        );
         enter_fallback(app);
-        return;
+        // Keep monitoring available for a later manual retry from the tray.
     }
 
     let handle = app.clone();
@@ -248,7 +263,7 @@ pub fn fail_first_attempt_requested() -> bool {
     env_flag("CODEX_LOCKER_TEST_FAIL_FIRST_ATTEMPT")
 }
 
-/// Called by the frontend of the main window as soon as it starts executing.
+/// Called when React has committed the main window.
 pub fn report_ready(window_label: &str) {
     if simulated_failure_requested() {
         return;
@@ -265,12 +280,14 @@ pub fn report_ready(window_label: &str) {
 }
 
 /// Periodic liveness signal from the main window's frontend.
-pub fn heartbeat() {
+pub fn heartbeat(window_label: &str) {
     if simulated_failure_requested() {
         return;
     }
     let mut state = lock_state();
-    state.tracker.on_heartbeat(now_ms());
+    if state.main_label == window_label {
+        state.tracker.on_heartbeat(now_ms());
+    }
 }
 
 /// Whether the app fell back to the browser panel.
@@ -365,7 +382,7 @@ fn watchdog_loop(app: AppHandle) {
         let now = now_ms();
         let (action, presence_log, debug_snapshot, stale_labels) = {
             let mut state = lock_state();
-            if state.degraded || state.recovering {
+            if state.degraded || state.recovering || state.main_label != main_label {
                 continue;
             }
             let presence_log = if state.window_present != window_present {
@@ -385,10 +402,9 @@ fn watchdog_loop(app: AppHandle) {
                 None
             };
             let mut action = state.tracker.observe(now, window_visible);
-            // A window that exists in the manager but whose runtime side was
-            // never created (`is_visible` fails) will never answer the
-            // handshake; fail fast instead of waiting for the ready timeout.
-            if window_error.is_some() && state.tracker.ready_attempt != state.tracker.attempt {
+            // Unlike a hidden window, a missing or unreachable window should
+            // trigger recovery, even when it previously reported healthy.
+            if !window_present || window_error.is_some() {
                 let since = *state.window_error_since.get_or_insert(now);
                 if now.saturating_sub(since) >= WINDOW_UNREACHABLE_TIMEOUT_MS {
                     action = HealthAction::Fail;
@@ -444,38 +460,35 @@ fn watchdog_loop(app: AppHandle) {
                     .unwrap_or(false);
                 if !delivered {
                     log_line("health probe could not be delivered to the main webview");
-                    handle_failure(&app);
+                    handle_failure(&app, &main_label);
                 }
             }
-            HealthAction::Fail => handle_failure(&app),
+            HealthAction::Fail => handle_failure(&app, &main_label),
         }
     }
 }
 
-fn handle_failure<R: Runtime>(app: &AppHandle<R>) {
-    let (attempt, retry, next_attempt) = {
+fn handle_failure<R: Runtime>(app: &AppHandle<R>, failed_label: &str) {
+    let (attempt, replacement) = {
         let mut state = lock_state();
-        if state.degraded || state.recovering {
+        if state.degraded || state.recovering || state.main_label != failed_label {
             return;
         }
         let attempt = state.tracker.attempt;
         if !state.retry_attempted {
             state.retry_attempted = true;
-            state.recovering = true;
-            let next_attempt = attempt + 1;
-            state.tracker.start_attempt(next_attempt, now_ms());
-            (attempt, true, next_attempt)
+            (attempt, Some(state.start_replacement(now_ms())))
         } else {
             state.recovering = true;
-            (attempt, false, attempt)
+            (attempt, None)
         }
     };
 
-    if retry {
+    if let Some((next_attempt, old_label)) = replacement {
         log_line(&format!(
             "main webview failed the health check on attempt {attempt}; recreating the window with GPU acceleration disabled (attempt {next_attempt})"
         ));
-        match rebuild_main_window(app, next_attempt, true) {
+        match rebuild_main_window(app, &old_label, true) {
             Ok(()) => {
                 lock_state().recovering = false;
                 log_line("GPU-disabled main window created; waiting for frontend handshake");
@@ -497,7 +510,7 @@ fn handle_failure<R: Runtime>(app: &AppHandle<R>) {
 
 fn rebuild_main_window<R: Runtime>(
     app: &AppHandle<R>,
-    attempt: u64,
+    old_label: &str,
     gpu_disabled: bool,
 ) -> Result<(), String> {
     // Never destroy the previous main window before the replacement exists:
@@ -506,24 +519,27 @@ fn rebuild_main_window<R: Runtime>(
     // ERROR_INVALID_STATE (0x8007139F). Instead build the replacement under a
     // fresh label, hide the old window, and destroy it once the replacement
     // reports healthy.
-    let new_label = format!("main-recovery-{attempt}");
-    let old_label = main_window_label();
-    if let Some(window) = app.get_webview_window(&old_label) {
+    let new_label = main_window_label();
+    if let Some(window) = app.get_webview_window(old_label) {
         let _ = window.hide();
     }
 
     debug_log(&format!(
         "rebuild: building replacement window '{new_label}' (gpu_disabled={gpu_disabled})"
     ));
+    // Preserve platform-specific decorations and other main window settings.
+    let mut config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == MAIN_WINDOW_LABEL)
+        .cloned()
+        .ok_or("missing main window configuration")?;
+    config.label = new_label;
     #[allow(unused_mut)]
-    let mut builder = WebviewWindowBuilder::new(
-        app,
-        &new_label,
-        WebviewUrl::App("index.html".into()),
-    )
-    .title("Codex Locker")
-    .inner_size(900.0, 700.0)
-    .min_inner_size(600.0, 500.0);
+    let mut builder =
+        WebviewWindowBuilder::from_config(app, &config).map_err(|error| error.to_string())?;
 
     if gpu_disabled {
         #[cfg(windows)]
@@ -547,22 +563,11 @@ fn rebuild_main_window<R: Runtime>(
     let _ = window.set_focus();
     debug_log("rebuild: show/focus queued");
 
-    {
-        let mut state = lock_state();
-        if state.main_label != new_label {
-            let previous = state.main_label.clone();
-            if !state.stale_labels.contains(&previous) {
-                state.stale_labels.push(previous);
-            }
-            state.main_label = new_label;
-        }
-        state.window_present = true;
-        state.window_error_since = None;
-    }
+    lock_state().window_present = true;
     Ok(())
 }
 
-fn enter_fallback<R: Runtime>(app: &AppHandle<R>) -> String {
+fn enter_fallback<R: Runtime>(app: &AppHandle<R>) {
     // Hide the blank windows so the user is not left staring at them.
     let mut labels = vec![main_window_label()];
     labels.extend(lock_state().stale_labels.iter().cloned());
@@ -574,23 +579,23 @@ fn enter_fallback<R: Runtime>(app: &AppHandle<R>) -> String {
         }
     }
 
-    let url = match ensure_panel_server() {
-        Ok(url) => url,
-        Err(error) => {
-            log_line(&format!("browser panel failed to start: {error}"));
-            format!("http://{PANEL_HOST}:{PANEL_PORT_DEFAULT}")
-        }
-    };
-
-    reveal_tray(app, Some(&url));
+    let panel = ensure_panel_server();
     {
         let mut state = lock_state();
         state.degraded = true;
         state.recovering = false;
     }
-    log_line(&format!("fallback browser panel ready at {url}"));
-    open_in_browser(&url);
-    url
+    match panel {
+        Ok(url) => {
+            reveal_tray(app, Some(&url));
+            log_line(&format!("fallback browser panel ready at {url}"));
+            open_in_browser(&url);
+        }
+        Err(error) => {
+            reveal_tray(app, None);
+            log_line(&format!("browser panel failed to start: {error}"));
+        }
+    }
 }
 
 /// Start the embedded browser panel on the first free loopback port.
@@ -642,18 +647,16 @@ pub fn open_browser_panel<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Recreate the main window from the tray menu. The rebuild runs on a worker
-/// thread because menu events are delivered on the main thread and the rebuild
-/// waits for the old window's Destroyed event, which can only be processed by
-/// the main thread.
+/// thread so the main thread can process window creation events.
 pub fn retry_window<R: Runtime>(app: &AppHandle<R>) {
-    let next_attempt = {
+    let (next_attempt, old_label) = {
         let mut state = lock_state();
-        let next_attempt = state.tracker.attempt + 1;
-        state.tracker.start_attempt(next_attempt, now_ms());
+        if state.recovering {
+            return;
+        }
         state.degraded = false;
         state.retry_attempted = false;
-        state.recovering = true;
-        next_attempt
+        state.start_replacement(now_ms())
     };
     log_line(&format!(
         "manual retry requested; recreating the main window (attempt {next_attempt})"
@@ -662,19 +665,23 @@ pub fn retry_window<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
     if let Err(error) = std::thread::Builder::new()
         .name("webview-retry".into())
-        .spawn(move || match rebuild_main_window(&handle, next_attempt, false) {
-            Ok(()) => {
-                lock_state().recovering = false;
-                reveal_tray(&handle, None);
-                log_line("manual retry created the main window; waiting for frontend handshake");
-            }
-            Err(error) => {
-                log_line(&format!(
-                    "manual retry could not create the main window: {error}"
-                ));
-                enter_fallback(&handle);
-            }
-        })
+        .spawn(
+            move || match rebuild_main_window(&handle, &old_label, false) {
+                Ok(()) => {
+                    lock_state().recovering = false;
+                    reveal_tray(&handle, None);
+                    log_line(
+                        "manual retry created the main window; waiting for frontend handshake",
+                    );
+                }
+                Err(error) => {
+                    log_line(&format!(
+                        "manual retry could not create the main window: {error}"
+                    ));
+                    enter_fallback(&handle);
+                }
+            },
+        )
     {
         log_line(&format!("could not spawn the manual retry worker: {error}"));
         enter_fallback(app);
@@ -825,6 +832,28 @@ mod tests {
         assert_eq!(tracker.observe(1_500, true), HealthAction::Healthy);
         tracker.on_heartbeat(10_000);
         assert_eq!(tracker.observe(10_200, true), HealthAction::Healthy);
+    }
+
+    #[test]
+    fn replacement_accepts_early_ready_and_rejects_stale_signals() {
+        let (attempt, previous) = lock_state().start_replacement(0);
+        let label = format!("main-recovery-{attempt}");
+        report_ready(&previous);
+        assert_eq!(lock_state().tracker.ready_attempt, 0);
+        report_ready(&label);
+        assert_eq!(lock_state().tracker.ready_attempt, attempt);
+        // Simulate an outstanding probe. The previous window cannot answer it.
+        lock_state().tracker.probe_sent_ms = Some(42);
+        heartbeat(&previous);
+        assert_eq!(lock_state().tracker.probe_sent_ms, Some(42));
+        heartbeat(&label);
+        assert_eq!(lock_state().tracker.probe_sent_ms, None);
+        let mut state = lock_state();
+        state.recovering = false;
+        assert_eq!(
+            state.tracker.observe(READY_TIMEOUT_MS, true),
+            HealthAction::Healthy
+        );
     }
 
     #[test]

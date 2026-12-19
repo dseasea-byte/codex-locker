@@ -12,9 +12,10 @@ use tokio::runtime::Runtime;
 use crate::commands::{
     add_account_from_auth_json_text, add_account_from_file, cancel_login, check_codex_processes,
     cli_profiles_export, cli_profiles_import, cli_profiles_list, cli_profiles_remove,
-    cli_profiles_save, cli_profiles_show, cli_profiles_status, cli_profiles_use, complete_login,
+    cli_profiles_save, cli_profiles_show, cli_profiles_status, cli_profiles_use,
     delete_account, export_accounts_full_encrypted_bytes,
-    export_accounts_slim_text, fetch_usage, get_account_usage_stats, get_active_account_info,
+    export_accounts_slim_text, fetch_usage, get_account_reset_credits, get_account_usage_stats,
+    get_active_account_info,
     get_masked_account_ids, import_accounts_full_encrypted_bytes, import_accounts_slim_text,
     kill_codex_processes, list_accounts, refresh_account_metadata, refresh_all_accounts_usage,
     rename_account, set_masked_account_ids, start_login, switch_account, warmup_account,
@@ -171,12 +172,22 @@ fn handle_request(mut request: Request, runtime: &Runtime) -> anyhow::Result<()>
     if method == Method::Post && url.starts_with("/api/invoke/") {
         let command = url.trim_start_matches("/api/invoke/");
         let payload = parse_request_json(&mut request)?;
-        let result = runtime.block_on(invoke_web_command(command, payload));
-        match result {
-            Ok(value) => respond_json(request, StatusCode(200), &value)?,
-            Err(error) => respond_json(request, StatusCode(400), &json!({ "error": error }))?,
+        // Waiting for a browser callback may take five minutes. Leave the
+        // request loop available for cancel_login and normal panel actions.
+        if command == "complete_login" {
+            let wait = match crate::commands::oauth::claim_login() {
+                Ok(wait) => wait,
+                Err(error) => return respond_result(request, Err(error)),
+            };
+            runtime.spawn(async move {
+                if let Err(error) = respond_result(request, wait.await.and_then(to_json)) {
+                    eprintln!("[web] login response failed: {error:#}");
+                }
+            });
+            return Ok(());
         }
-        return Ok(());
+        let result = runtime.block_on(invoke_web_command(command, payload));
+        return respond_result(request, result);
     }
 
     if method == Method::Get {
@@ -191,6 +202,13 @@ fn handle_request(mut request: Request, runtime: &Runtime) -> anyhow::Result<()>
         "text/plain; charset=utf-8",
     )?;
     Ok(())
+}
+
+fn respond_result(request: Request, result: Result<Value, String>) -> anyhow::Result<()> {
+    match result {
+        Ok(value) => respond_json(request, StatusCode(200), &value),
+        Err(error) => respond_json(request, StatusCode(400), &json!({ "error": error })),
+    }
 }
 
 async fn invoke_web_command(command: &str, payload: Value) -> Result<Value, String> {
@@ -208,6 +226,10 @@ async fn invoke_web_command(command: &str, payload: Value) -> Result<Value, Stri
         "get_usage" => {
             let args: AccountIdArgs = parse_args(payload)?;
             to_json(fetch_usage(&args.account_id).await?)
+        }
+        "get_account_reset_credits" => {
+            let args: AccountIdArgs = parse_args(payload)?;
+            to_json(get_account_reset_credits(args.account_id).await?)
         }
         "get_account_usage_stats" => {
             let args: AccountIdArgs = parse_args(payload)?;
@@ -239,7 +261,6 @@ async fn invoke_web_command(command: &str, payload: Value) -> Result<Value, Stri
             let args: LoginArgs = parse_args(payload)?;
             to_json(start_login(args.account_name).await?)
         }
-        "complete_login" => to_json(complete_login().await?),
         "cancel_login" => to_json(cancel_login().await?),
         "export_accounts_slim_text" => to_json(export_accounts_slim_text().await?),
         "import_accounts_slim_text" => {
@@ -446,6 +467,15 @@ fn mime_type_for_path(path: &Path) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn panel_routes_reset_credit_requests() {
+        let _home = crate::auth::test_support::TestHome::new();
+        let error = invoke_web_command("get_account_reset_credits", json!({"accountId": "absent"}))
+            .await
+            .unwrap_err();
+        assert_eq!(error, "Account not found: absent");
+    }
 
     #[test]
     fn embedded_frontend_contains_index_html() {

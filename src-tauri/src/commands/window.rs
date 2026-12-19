@@ -43,9 +43,7 @@ pub fn hide_tray_window(app: AppHandle) {
     }
 }
 
-/// Called by the main frontend as soon as it starts executing, proving that the
-/// WebView actually rendered instead of failing (for example a WebView2 GPU
-/// crash that leaves the window blank).
+/// Sent after the current main window commits its React application.
 #[tauri::command]
 pub fn report_webview_ready(window: tauri::WebviewWindow) {
     #[cfg(desktop)]
@@ -57,9 +55,11 @@ pub fn report_webview_ready(window: tauri::WebviewWindow) {
 /// Periodic liveness signal from the main frontend. The watchdog answers
 /// missed heartbeats with an active probe before declaring the WebView dead.
 #[tauri::command]
-pub fn webview_heartbeat() {
+pub fn webview_heartbeat(window: tauri::WebviewWindow) {
     #[cfg(desktop)]
-    crate::webview_guard::heartbeat();
+    crate::webview_guard::heartbeat(window.label());
+    #[cfg(not(desktop))]
+    let _ = window;
 }
 
 /// Bring the main window to the foreground and hide the tray popup.

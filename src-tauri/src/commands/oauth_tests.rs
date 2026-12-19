@@ -24,7 +24,7 @@ fn complete_with(result: anyhow::Result<OAuthLoginResult>) {
     let (tx, rx) = oneshot::channel();
     assert!(tx.send(result).is_ok());
     *PENDING_OAUTH.lock().unwrap() = Some(PendingOAuth {
-        rx,
+        rx: Some(rx),
         cancelled: Arc::new(AtomicBool::new(false)),
     });
 }
@@ -145,4 +145,45 @@ async fn duplicate_or_failed_oauth_login_leaves_storage_and_auth_unchanged() {
         assert_eq!(fs::read(&store_path).unwrap(), store_before);
         assert_eq!(fs::read(&auth_path).unwrap(), auth_before);
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn cancellation_while_waiting_does_not_save_a_late_login() {
+    let _lock = OAUTH_TEST_LOCK.lock().await;
+    let _home = TestHome::new();
+    let (tx, rx) = oneshot::channel();
+    let cancelled = Arc::new(AtomicBool::new(false));
+    *PENDING_OAUTH.lock().unwrap() = Some(PendingOAuth {
+        rx: Some(rx),
+        cancelled: cancelled.clone(),
+    });
+    let wait = complete_login();
+    tokio::pin!(wait);
+    assert!(futures::poll!(&mut wait).is_pending());
+    assert!(claim_login().is_err());
+    cancel_login().await.unwrap();
+    assert!(cancelled.load(Ordering::Relaxed));
+    assert!(tx
+        .send(Ok(OAuthLoginResult {
+            account: account("cancelled-test")
+        }))
+        .is_ok());
+    assert!(wait.await.is_err());
+    assert!(load_accounts().unwrap().accounts.is_empty());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn superseded_login_never_consumes_the_new_result() {
+    let _lock = OAUTH_TEST_LOCK.lock().await;
+    let _home = TestHome::new();
+    complete_with(Ok(OAuthLoginResult {
+        account: account("old"),
+    }));
+    let old = claim_login().unwrap();
+    complete_with(Ok(OAuthLoginResult {
+        account: account("new"),
+    }));
+    assert!(old.await.is_err());
+    assert_eq!(complete_login().await.unwrap().name, "new");
+    assert_eq!(load_accounts().unwrap().accounts.len(), 1);
 }

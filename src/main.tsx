@@ -1,33 +1,59 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import App, { type AppProps } from "./App";
+import { getTauriWindow } from "./lib/tauriWindow";
 import { syncLanguageFromStorage } from "./lib/i18n";
 import { invokeBackend, isTauriRuntime } from "./lib/platform";
 import "./App.css";
 
 syncLanguageFromStorage();
 
-// Tell the Rust watchdog that the WebView actually rendered, and keep sending
-// heartbeats so a later WebView crash can be detected and recovered from
-// (for example a WebView2 GPU crash that would otherwise leave a blank window).
-function startWebviewHealthReporting() {
-  if (!isTauriRuntime()) return;
+// A running JS timer is not proof that React mounted. Only the committed
+// application can acknowledge readiness or reply to a watchdog probe.
+function MonitoredApp(props: AppProps) {
+  React.useEffect(() => {
+    if (!isTauriRuntime()) return;
 
-  const win = window as typeof window & { __codexLockerPing?: () => void };
-  win.__codexLockerPing = () => {
-    void invokeBackend("webview_heartbeat").catch(() => undefined);
-  };
-
-  void invokeBackend("report_webview_ready").catch(() => undefined);
-  window.setInterval(() => {
-    void invokeBackend("webview_heartbeat").catch(() => undefined);
-  }, 3000);
+    const win = window as typeof window & { __codexLockerPing?: () => void };
+    const mounted = () => Boolean(document.getElementById("root")?.firstElementChild);
+    let disposed = false;
+    let ready = false;
+    const signal = () => {
+      if (disposed || !mounted()) return;
+      if (ready) {
+        void invokeBackend("webview_heartbeat").catch(() => undefined);
+      } else {
+        void invokeBackend("report_webview_ready").then(() => {
+          ready = true;
+        }).catch(() => undefined);
+      }
+    };
+    win.__codexLockerPing = signal;
+    signal();
+    const timer = window.setInterval(signal, 3000);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      if (win.__codexLockerPing === signal) delete win.__codexLockerPing;
+    };
+  }, []);
+  return <App {...props} />;
 }
 
-startWebviewHealthReporting();
+async function mount() {
+  let restoredWarmup: AppProps["restoredWarmup"];
+  if (getTauriWindow()?.label.startsWith("main-recovery-")) {
+    try {
+      restoredWarmup = await invokeBackend("get_auto_warmup_config");
+    } catch (error) {
+      console.warn("Could not restore native warm-up settings:", error);
+    }
+  }
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <MonitoredApp restoredWarmup={restoredWarmup} />
+    </React.StrictMode>
+  );
+}
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+void mount();

@@ -50,7 +50,11 @@ struct SwitchAccountBlockedPayload {
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(not(target_os = "linux"))]
-    create_tray_window(app)?;
+    if !crate::webview_guard::force_browser_panel_requested() {
+        if let Err(error) = create_tray_window(app) {
+            crate::webview_guard::log_line(&format!("tray popup could not be created: {error}"));
+        }
+    }
 
     let menu = build_menu(app, &load_accounts().unwrap_or_default())?;
 
@@ -285,6 +289,7 @@ fn toggle_tray_window<R: Runtime>(app: &AppHandle<R>, cursor: PhysicalPosition<f
     }
 
     let Some(window) = app.get_webview_window(TRAY_WINDOW) else {
+        restore_main_window(app);
         return;
     };
 

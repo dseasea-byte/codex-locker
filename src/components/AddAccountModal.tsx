@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   describeFileSource,
   isTauriRuntime,
@@ -34,6 +34,8 @@ export function AddAccountModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [oauthPending, setOauthPending] = useState(false);
+  const loginAttempt = useRef(0);
+  const cancelling = useRef(Promise.resolve());
   const [authUrl, setAuthUrl] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
   const isPrimaryDisabled = loading || (activeTab === "oauth" && oauthPending);
@@ -48,27 +50,41 @@ export function AddAccountModal({
     setAuthUrl("");
   };
 
-  const handleClose = () => {
-    if (oauthPending) {
-      onCancelOAuth();
+  const stopOAuth = () => {
+    ++loginAttempt.current;
+    if (activeTab === "oauth" && (loading || oauthPending)) {
+      cancelling.current = onCancelOAuth().catch((err) => {
+        console.error("Failed to cancel login:", err);
+      });
     }
+  };
+
+  const handleClose = () => {
+    stopOAuth();
     resetForm();
     onClose();
   };
 
   const handleOAuthLogin = async () => {
+    const attempt = ++loginAttempt.current;
     try {
       setLoading(true);
       setError(null);
+      await cancelling.current;
+      if (attempt !== loginAttempt.current) return;
       const info = await onStartOAuth(name.trim());
+      if (attempt !== loginAttempt.current) return;
       setAuthUrl(info.auth_url);
       setOauthPending(true);
       setLoading(false);
 
       // Wait for completion
       await onCompleteOAuth();
-      handleClose();
+      if (attempt !== loginAttempt.current) return;
+      resetForm();
+      onClose();
     } catch (err) {
+      if (attempt !== loginAttempt.current) return;
       setError(err instanceof Error ? err.message : String(err));
       setLoading(false);
       setOauthPending(false);
@@ -123,10 +139,9 @@ export function AddAccountModal({
             <button
               key={tab}
               onClick={() => {
-                if (tab === "import" && oauthPending) {
-                  void onCancelOAuth().catch((err) => {
-                    console.error("Failed to cancel login:", err);
-                  });
+                if (tab === "import" && activeTab === "oauth") {
+                  stopOAuth();
+                  setAuthUrl("");
                   setOauthPending(false);
                   setLoading(false);
                 }

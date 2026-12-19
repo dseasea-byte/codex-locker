@@ -187,7 +187,11 @@ function matchesAccountSearch(
   );
 }
 
-function App() {
+export interface AppProps {
+  restoredWarmup?: { enabledAll: boolean; accountIds: string[]; ledger: AutoWarmupLedger };
+}
+
+function App({ restoredWarmup }: AppProps) {
   const t = useT();
   const { pref: languagePreference, setPref: setLanguagePreference } = useLanguage();
   const handleLanguagePreferenceChange = useCallback(
@@ -249,13 +253,13 @@ function App() {
     isError: boolean;
   } | null>(null);
   const [autoWarmupAllEnabled, setAutoWarmupAllEnabled] = useState(() => {
-    return readAutoWarmupAllEnabled();
+    return restoredWarmup?.enabledAll ?? readAutoWarmupAllEnabled();
   });
   const [autoWarmupAccountIds, setAutoWarmupAccountIds] = useState<Set<string>>(
-    () => new Set(readStoredStringArray(AUTO_WARMUP_ACCOUNTS_STORAGE_KEY))
+    () => new Set(restoredWarmup?.accountIds ?? readStoredStringArray(AUTO_WARMUP_ACCOUNTS_STORAGE_KEY))
   );
   const [autoWarmupLedger, setAutoWarmupLedger] =
-    useState<AutoWarmupLedger>(() => readStoredAutoWarmupLedger());
+    useState<AutoWarmupLedger>(() => restoredWarmup?.ledger ?? readStoredAutoWarmupLedger());
   const [autoWarmupRunningIds, setAutoWarmupRunningIds] = useState<Set<string>>(
     new Set()
   );

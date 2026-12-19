@@ -131,6 +131,13 @@ fn record_manual_warmup(account_id: &str) {
     }
 }
 
+/// A GPU-disabled replacement gets a fresh browser profile. Read the
+/// scheduler before the new frontend mirrors its switches back to disk.
+#[tauri::command]
+pub fn get_auto_warmup_config() -> Result<crate::auto_warmup::AutoWarmupState, String> {
+    crate::auto_warmup::load_state().map_err(|error| error.to_string())
+}
+
 /// Mirror the UI auto warm-up toggles into the native scheduler.
 #[tauri::command]
 pub fn set_auto_warmup_config(
@@ -172,4 +179,19 @@ pub async fn warmup_all_accounts() -> Result<WarmupSummary, String> {
         warmed_accounts,
         failed_account_ids,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recovery_config_carries_persisted_scheduler_settings() {
+        let _home = crate::auth::test_support::TestHome::new();
+        set_auto_warmup_config(Some(true), Some(vec!["example".to_string()]), None).unwrap();
+        let data = serde_json::to_value(get_auto_warmup_config().unwrap()).unwrap();
+        assert_eq!(data["enabledAll"], true);
+        assert_eq!(data["accountIds"][0], "example");
+        assert!(data["ledger"].is_object());
+    }
 }

@@ -35,6 +35,15 @@ use tauri::Emitter;
 pub fn run() {
     #[cfg(desktop)]
     webview_guard::init_logger();
+    let mut context = tauri::generate_context!();
+    // Tauri normally builds configured windows before the setup callback.
+    // Forced panel mode must also work if the WebView cannot be created.
+    #[cfg(desktop)]
+    if webview_guard::force_browser_panel_requested() {
+        for window in &mut context.config_mut().app.windows {
+            window.create = false;
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -74,6 +83,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_display_settings,
+            commands::get_auto_warmup_config,
             commands::set_tray_display_mode,
             commands::open_codex_app,
             commands::get_codex_reopen_info,
@@ -133,13 +143,11 @@ pub fn run() {
             cli_profiles_export,
             cli_profiles_import,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|_app, _event| {
-            // Recreating the main window destroys the old one first. While the
-            // replacement is being built the app temporarily has zero windows,
-            // which makes Tauri request an exit; keep the event loop alive so
-            // the replacement window (or the browser-panel fallback) can run.
+            // Recovery and forced panel mode can run without a visible WebView.
+            // Keep the native tray and the local server alive in that case.
             // Programmatic exits (`AppHandle::exit`) carry a code and are not
             // affected.
             #[cfg(desktop)]
