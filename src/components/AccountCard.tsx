@@ -139,6 +139,8 @@ export function AccountCard({
     return account.is_active;
   });
   const inputRef = useRef<HTMLInputElement>(null);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const resetRequestSeq = useRef(0);
 
   const toggleStatsOpen = () => {
@@ -162,6 +164,17 @@ export function AccountCard({
       inputRef.current.select();
     }
   }, [isEditing]);
+
+  useEffect(() => {
+    if (!isActionMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!actionsMenuRef.current?.contains(event.target as Node)) {
+        setIsActionMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isActionMenuOpen]);
 
   useEffect(() => {
     if (account.usage && !account.usage.error) {
@@ -416,11 +429,11 @@ export function AccountCard({
       </div>
 
       {/* Actions */}
-      <div className="flex gap-2 mt-3">
+      <div className="mt-4 flex items-center gap-2">
         {account.is_active ? (
           <button
             disabled
-            className="flex-1 px-4 py-2 text-sm font-medium rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-gray-700 cursor-default"
+            className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-gray-100 px-4 py-2.5 text-sm font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
           >
             ✓ {t("Active")}
           </button>
@@ -428,7 +441,7 @@ export function AccountCard({
           <button
             onClick={onSwitch}
             disabled={switching || switchDisabled}
-            className={`flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`min-w-0 flex-1 flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               codexRunning
                 ? "bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 text-blue-800 dark:text-blue-300"
                 : "bg-gray-900 hover:bg-gray-800 dark:bg-gray-100 dark:hover:bg-gray-200 text-white dark:text-gray-900"
@@ -443,71 +456,80 @@ export function AccountCard({
             {switching ? t("Switching...") : t("Switch")}
           </button>
         )}
-        <button
-          onClick={() => {
-            void onWarmup();
-          }}
-          disabled={warmingUp}
-          className={`px-3 py-2 text-sm rounded-lg transition-colors ${
-            warmingUp
-              ? "bg-amber-100 dark:bg-amber-900/30 text-amber-500 dark:text-amber-300"
-              : "bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-300"
-          }`}
-          title={warmingUp ? t("Sending warm-up request...") : t("Send minimal warm-up request")}
-        >
-          ⚡
-        </button>
-        {onToggleAutoWarmup && (
+        <div className="relative shrink-0" ref={actionsMenuRef}>
           <button
-            onClick={onToggleAutoWarmup}
-            disabled={autoWarmupManagedByAll}
-            className={`px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
-              autoWarmupEnabled
-                ? "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300"
-                : "bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-            } disabled:opacity-60`}
-            title={
-              autoWarmupManagedByAll
-                ? t("Auto warm-up is enabled for all accounts")
-                : autoWarmupEnabled
-                  ? t("Disable auto warm-up for this account")
-                : t("Enable auto warm-up for this account")
-            }
+            type="button"
+            onClick={() => setIsActionMenuOpen((open) => !open)}
+            className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
+              isActionMenuOpen
+                ? "border-gray-900 bg-gray-900 text-white dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900"
+                : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:bg-gray-800"
+            }`}
+            title={t("Menu")}
+            aria-label={t("Menu")}
+            aria-expanded={isActionMenuOpen}
           >
-            <span className="flex items-center gap-1">
-              <span>♻</span>
-              <span>{autoWarmupLabel ?? t(autoWarmupEnabled ? "on" : "off")}</span>
-            </span>
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="5" r="1.6" />
+              <circle cx="12" cy="12" r="1.6" />
+              <circle cx="12" cy="19" r="1.6" />
+            </svg>
           </button>
-        )}
-        <button
-          onClick={toggleStatsOpen}
-          className={`px-3 py-2 text-sm rounded-lg transition-colors ${
-            statsOpen
-              ? "bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300"
-              : "bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-          }`}
-          title={statsOpen ? t("Hide usage statistics") : t("Show usage statistics")}
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
-            <path d="M4 19V5" strokeLinecap="round" />
-            <path d="M4 19h16" strokeLinecap="round" />
-            <path d="M8 15l3-4 3 2 4-6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-        <button
-          onClick={onDelete}
-          className="px-3 py-2 text-sm rounded-lg bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-300 transition-colors"
-          title={t("Remove account")}
-        >
-          ✕
-        </button>
+          {isActionMenuOpen && (
+            <div className="absolute bottom-full right-0 z-30 mb-2 w-60 rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsActionMenuOpen(false);
+                  void onWarmup();
+                }}
+                disabled={warmingUp}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                <span className="w-5 text-center text-amber-600 dark:text-amber-300">⚡</span>
+                {warmingUp ? t("Sending warm-up request...") : t("Send minimal warm-up request")}
+              </button>
+              {onToggleAutoWarmup && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    onToggleAutoWarmup();
+                  }}
+                  disabled={autoWarmupManagedByAll}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-60 dark:text-gray-200 dark:hover:bg-gray-800"
+                  title={autoWarmupManagedByAll ? t("Auto warm-up is enabled for all accounts") : undefined}
+                >
+                  <span className="flex items-center gap-2"><span className="w-5 text-center text-emerald-600 dark:text-emerald-300">♻</span>{t("Auto Warm Up")}</span>
+                  <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${autoWarmupEnabled ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{autoWarmupLabel ?? t(autoWarmupEnabled ? "on" : "off")}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsActionMenuOpen(false);
+                  toggleStatsOpen();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                <span className="w-5 text-center text-indigo-600 dark:text-indigo-300">▥</span>
+                {statsOpen ? t("Hide usage statistics") : t("Show usage statistics")}
+              </button>
+              <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsActionMenuOpen(false);
+                  onDelete();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-900/20"
+              >
+                <span className="w-5 text-center">✕</span>
+                {t("Remove account")}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <AccountUsageStats

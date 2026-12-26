@@ -1560,8 +1560,8 @@ function App({ restoredWarmup }: AppProps) {
           )}
         </div>
 
-        <div className="max-w-5xl mx-auto px-6 py-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_max-content] md:items-center md:gap-4">
+        <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <img
                 src="/logo.svg"
@@ -1574,9 +1574,8 @@ function App({ restoredWarmup }: AppProps) {
                   <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
                     Codex Locker
                   </h1>
-                  <span className="text-xs font-medium text-gray-400 dark:text-gray-500">
-                    号柜
-                  </span>
+                  <span className="text-xs font-medium text-gray-400 dark:text-gray-500">号柜</span>
+                  <span className="hidden text-xs text-gray-400 dark:text-gray-500 sm:inline">by dseasea-byte</span>
                   {processInfo && (
                     <div className="inline-flex items-center gap-1">
                       <span
@@ -1624,7 +1623,134 @@ function App({ restoredWarmup }: AppProps) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0 md:ml-4 md:w-max md:flex-nowrap md:justify-end">
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="hidden h-10 items-center gap-1.5 rounded-lg bg-gray-900 px-3.5 text-sm font-medium text-white transition-colors hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200 sm:inline-flex"
+              >
+                <span className="text-base leading-none">+</span>
+                {t("Add Account")}
+              </button>
+              <div className="relative" ref={navMenuRef}>
+                <button
+                  onClick={() => {
+                    setIsTimedWarmupOpen(false);
+                    setIsNavMenuOpen((prev) => !prev);
+                  }}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors shrink-0 ${
+                    isNavMenuOpen
+                      ? "border-gray-900 bg-gray-900 text-white hover:bg-gray-800 dark:border-gray-100 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                      : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:border-gray-600 dark:hover:bg-gray-800"
+                  }`}
+                  title={t("Menu")}
+                  aria-label={t("Menu")}
+                >
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="5" r="1.6" />
+                    <circle cx="12" cy="12" r="1.6" />
+                    <circle cx="12" cy="19" r="1.6" />
+                  </svg>
+                </button>
+                {isNavMenuOpen && (
+                  <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-gray-200 bg-white p-2 text-gray-700 shadow-xl dark:border-neutral-800 dark:bg-black dark:text-white">
+                    <button
+                      onClick={() => {
+                        setIsNavMenuOpen(false);
+                        setIsSettingsOpen(true);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
+                    >
+                      {t("Settings")}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsNavMenuOpen(false);
+                        setIsCliProfilesOpen(true);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
+                    >
+                      <span>{t("CLI Profiles")}</span>
+                      <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">Locker CLI</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsNavMenuOpen(false);
+                        setAutoWarmupAllEnabled((prev) => !prev);
+                      }}
+                      disabled={accounts.length === 0}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
+                    >
+                      <span>{t("Auto Warm Up")}</span>
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${autoWarmupAllEnabled ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{headerAutoWarmupLabel}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsNavMenuOpen(false);
+                        setIsTimedWarmupOpen((prev) => !prev);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
+                    >
+                      <span>{t("Timer")}</span>
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${timedWarmupEnabled ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}>{timedWarmupLabel}</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setIsNavMenuOpen(false);
+                        setThemeMode((prev) => (prev === "dark" ? "light" : "dark"));
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
+                    >
+                      <span>{t("Appearance")}</span>
+                      <span className="text-[11px] text-gray-400 dark:text-gray-500">{themeMode === "dark" ? t("☾ Dark") : t("☀ Light")}</span>
+                    </button>
+                  </div>
+                )}
+                {isTimedWarmupOpen && (
+                  <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    <label className="flex items-center justify-between text-sm font-medium text-gray-800 dark:text-gray-100">
+                      <span>{t("Timed warm-up")}</span>
+                      <input type="checkbox" checked={timedWarmupEnabled} onChange={(e) => setTimedWarmupEnabled(e.target.checked)} className="h-4 w-4 accent-emerald-600" />
+                    </label>
+                    <div className="mt-3 space-y-1">
+                      {timedWarmupTimes.length === 0 ? (
+                        <p className="text-xs italic text-gray-400 dark:text-gray-500">{t("No times added yet.")}</p>
+                      ) : timedWarmupTimes.map((time) => (
+                        <div key={time} className="flex items-center justify-between rounded-md bg-gray-50 px-2 py-1 text-sm dark:bg-gray-800">
+                          <span className="font-mono text-gray-800 dark:text-gray-100">{time}</span>
+                          <button onClick={() => handleRemoveTimedWarmupTime(time)} className="text-gray-400 transition-colors hover:text-red-500" title={t("Remove {time}").replace("{time}", time)}>✕</button>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <input type="time" value={timedWarmupDraft} onChange={(e) => setTimedWarmupDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleAddTimedWarmupTime(); }} className="h-8 flex-1 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" />
+                      <button onClick={handleAddTimedWarmupTime} disabled={!timedWarmupDraft} className="h-8 rounded-md bg-gray-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-gray-800 disabled:opacity-50 dark:bg-black dark:hover:bg-neutral-900">{t("Add")}</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="relative" ref={actionsMenuRef}>
+                <button onClick={() => setIsActionsMenuOpen((prev) => !prev)} className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-gray-600 dark:hover:bg-gray-800">{t("Account")} ▾</button>
+                {isActionsMenuOpen && (
+                  <div className="absolute right-0 z-50 mt-2 w-60 rounded-xl border border-gray-200 bg-white p-2 text-gray-700 shadow-xl dark:border-neutral-800 dark:bg-black dark:text-white">
+                    <button onClick={() => { setIsActionsMenuOpen(false); setIsAddModalOpen(true); }} className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900">+ {t("Add Account")}</button>
+                    <button onClick={() => { setIsActionsMenuOpen(false); void handleExportSlimText(); }} disabled={isExportingSlim} className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900">{isExportingSlim ? t("Exporting...") : t("Export Slim Text")}</button>
+                    <button onClick={() => { setIsActionsMenuOpen(false); openImportSlimTextModal(); }} disabled={isImportingSlim} className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900">{isImportingSlim ? t("Importing...") : t("Import Slim Text")}</button>
+                    <button onClick={() => { setIsActionsMenuOpen(false); void handleExportFullFile(); }} disabled={isExportingFull} className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900">{isExportingFull ? t("Exporting...") : t("Export Full Encrypted File")}</button>
+                    <button onClick={() => { setIsActionsMenuOpen(false); void handleImportFullFile(); }} disabled={isImportingFull} className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900">{isImportingFull ? t("Importing...") : t("Import Full Encrypted File")}</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gray-200 bg-gray-50/90 p-2 dark:border-gray-800 dark:bg-gray-950/70">
+            <div className="flex min-w-0 items-center gap-2 px-2">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">{t("Account")}</span>
+              <span className="rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-gray-500 shadow-sm dark:bg-gray-900 dark:text-gray-400">{accounts.length}</span>
+              {activeAccount && <span className="hidden text-xs text-gray-400 dark:text-gray-500 sm:inline">{t("Active")}</span>}
+            </div>
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={toggleMaskAll}
                 className="flex h-10 w-10 items-center justify-center rounded-lg bg-gray-100 text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 shrink-0"
@@ -1688,214 +1814,6 @@ function App({ restoredWarmup }: AppProps) {
                 </button>
               )}
 
-              <div className="relative" ref={navMenuRef}>
-                <button
-                  onClick={() => {
-                    setIsTimedWarmupOpen(false);
-                    setIsNavMenuOpen((prev) => !prev);
-                  }}
-                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition-colors shrink-0 ${
-                    isNavMenuOpen
-                      ? "bg-gray-900 text-white hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-neutral-900"
-                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-                  }`}
-                  title={t("Menu")}
-                >
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                    <circle cx="12" cy="5" r="1.6" />
-                    <circle cx="12" cy="12" r="1.6" />
-                    <circle cx="12" cy="19" r="1.6" />
-                  </svg>
-                </button>
-                {isNavMenuOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-64 rounded-xl border border-gray-200 bg-white p-2 text-gray-700 shadow-xl dark:border-neutral-800 dark:bg-black dark:text-white">
-                    <button
-                      onClick={() => {
-                        setIsNavMenuOpen(false);
-                        setIsSettingsOpen(true);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      {t("Settings")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsNavMenuOpen(false);
-                        setIsCliProfilesOpen(true);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      <span>{t("CLI Profiles")}</span>
-                      <span className="rounded-md bg-gray-100 px-1.5 py-0.5 text-[11px] font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                        Locker CLI
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsNavMenuOpen(false);
-                        setAutoWarmupAllEnabled((prev) => !prev);
-                      }}
-                      disabled={accounts.length === 0}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      <span>{t("Auto Warm Up")}</span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
-                          autoWarmupAllEnabled
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                            : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-                        }`}
-                      >
-                        {headerAutoWarmupLabel}
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsNavMenuOpen(false);
-                        setIsTimedWarmupOpen((prev) => !prev);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      <span>{t("Timer")}</span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
-                          timedWarmupEnabled
-                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                            : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-                        }`}
-                      >
-                        {timedWarmupLabel}
-                      </span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsNavMenuOpen(false);
-                        setThemeMode((prev) => (prev === "dark" ? "light" : "dark"));
-                      }}
-                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      <span>{t("Appearance")}</span>
-                      <span className="text-[11px] text-gray-400 dark:text-gray-500">
-                        {themeMode === "dark" ? t("☾ Dark") : t("☀ Light")}
-                      </span>
-                    </button>
-                  </div>
-                )}
-                {isTimedWarmupOpen && (
-                  <div className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
-                    <label className="flex items-center justify-between text-sm font-medium text-gray-800 dark:text-gray-100">
-                      <span>{t("Timed warm-up")}</span>
-                      <input
-                        type="checkbox"
-                        checked={timedWarmupEnabled}
-                        onChange={(e) => setTimedWarmupEnabled(e.target.checked)}
-                        className="h-4 w-4 accent-emerald-600"
-                      />
-                    </label>
-                    <div className="mt-3 space-y-1">
-                      {timedWarmupTimes.length === 0 ? (
-                        <p className="text-xs italic text-gray-400 dark:text-gray-500">{t("No times added yet.")}</p>
-                      ) : (
-                        timedWarmupTimes.map((time) => (
-                          <div
-                            key={time}
-                            className="flex items-center justify-between rounded-md bg-gray-50 px-2 py-1 text-sm dark:bg-gray-800"
-                          >
-                            <span className="font-mono text-gray-800 dark:text-gray-100">
-                              {time}
-                            </span>
-                            <button
-                              onClick={() => handleRemoveTimedWarmupTime(time)}
-                              className="text-gray-400 transition-colors hover:text-red-500"
-                              title={t("Remove {time}").replace("{time}", time)}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex items-center gap-2">
-                      <input
-                        type="time"
-                        value={timedWarmupDraft}
-                        onChange={(e) => setTimedWarmupDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleAddTimedWarmupTime();
-                        }}
-                        className="h-8 flex-1 rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
-                      />
-                      <button
-                        onClick={handleAddTimedWarmupTime}
-                        disabled={!timedWarmupDraft}
-                        className="h-8 rounded-md bg-gray-900 px-3 text-xs font-semibold text-white transition-colors hover:bg-gray-800 disabled:opacity-50 dark:bg-black dark:hover:bg-neutral-900"
-                      >{t("Add")}</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="relative" ref={actionsMenuRef}>
-                <button
-                  onClick={() => setIsActionsMenuOpen((prev) => !prev)}
-                  className="h-10 px-4 py-2 text-sm font-medium rounded-lg bg-gray-900 text-white transition-colors hover:bg-gray-800 dark:bg-black dark:hover:bg-neutral-900 shrink-0 whitespace-nowrap"
-                >
-                  {t("Account")} ▾
-                </button>
-                {isActionsMenuOpen && (
-                  <div className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-2 text-gray-700 shadow-xl dark:border-neutral-800 dark:bg-black dark:text-white">
-                    <button
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        setIsAddModalOpen(true);
-                      }}
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      + {t("Add Account")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        void handleExportSlimText();
-                      }}
-                      disabled={isExportingSlim}
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      {isExportingSlim ? t("Exporting...") : t("Export Slim Text")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        openImportSlimTextModal();
-                      }}
-                      disabled={isImportingSlim}
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      {isImportingSlim ? t("Importing...") : t("Import Slim Text")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        void handleExportFullFile();
-                      }}
-                      disabled={isExportingFull}
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      {isExportingFull ? t("Exporting...") : t("Export Full Encrypted File")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setIsActionsMenuOpen(false);
-                        void handleImportFullFile();
-                      }}
-                      disabled={isImportingFull}
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-white dark:hover:bg-neutral-900"
-                    >
-                      {isImportingFull ? t("Importing...") : t("Import Full Encrypted File")}
-                    </button>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         </div>
@@ -2122,30 +2040,25 @@ function App({ restoredWarmup }: AppProps) {
         )}
       </main>
 
-      {/* Refresh Success Toast */}
-      {refreshSuccess && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-3 bg-green-600 text-white rounded-lg shadow-lg text-sm flex items-center gap-2">
-          <span>✓</span> {t("Usage refreshed successfully")}
-        </div>
-      )}
-
-      {/* Warm-up Toast */}
-      {warmupToast && (
-        <div
-          className={`fixed bottom-20 left-1/2 -translate-x-1/2 px-4 py-3 rounded-lg shadow-lg text-sm ${
-            warmupToast.isError
-              ? "bg-red-600 text-white"
-              : "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-900/30 dark:text-amber-200 dark:border-amber-700"
-          }`}
-        >
-          {warmupToast.message}
-        </div>
-      )}
-
-      {/* Delete Confirmation Toast */}
-      {deleteConfirmId && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-3 bg-red-600 text-white rounded-lg shadow-lg text-sm">
-          {t("Click delete again to confirm removal")}
+      {/* Toasts */}
+      {(refreshSuccess || warmupToast || deleteConfirmId) && (
+        <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col items-stretch gap-2 sm:bottom-6 sm:right-6 sm:w-auto sm:min-w-[19rem]">
+          {refreshSuccess && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-3 text-sm text-white shadow-lg shadow-emerald-950/10 dark:border-emerald-700">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20">✓</span>
+              <span>{t("Usage refreshed successfully")}</span>
+            </div>
+          )}
+          {warmupToast && (
+            <div className={`rounded-xl border px-4 py-3 text-sm shadow-lg ${warmupToast.isError ? "border-red-200 bg-red-600 text-white dark:border-red-800" : "border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200"}`}>
+              {warmupToast.message}
+            </div>
+          )}
+          {deleteConfirmId && (
+            <div className="rounded-xl border border-red-200 bg-red-600 px-4 py-3 text-sm text-white shadow-lg dark:border-red-800">
+              {t("Click delete again to confirm removal")}
+            </div>
+          )}
         </div>
       )}
 
